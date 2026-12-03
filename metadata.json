@@ -1,0 +1,6 @@
+{
+  "name": "ClubElite21 - Mall Order Grab & Task Commission Platform",
+  "description": "ClubElite21 official portal with complete order grab task system, VIP levels, recharge, withdrawal, downline team commission, and full-featured Admin Control Panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
