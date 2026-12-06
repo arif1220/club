@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Product } from '../../types';
-import { Plus, Trash2, Edit2, ShoppingBag, X } from 'lucide-react';
+import { Plus, Trash2, Edit2, X, UploadCloud, Loader2 } from 'lucide-react';
+import { readAndCompressImage } from '../../utils/imageUpload';
 
 export const AdminTasks: React.FC = () => {
-  const { products, adminAddProduct, adminDeleteProduct, adminUpdateProduct } = useApp();
+  const { products, adminAddProduct, adminDeleteProduct, adminUpdateProduct, showNotification } = useApp();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // New product form
   const [title, setTitle] = useState('');
@@ -16,6 +19,22 @@ export const AdminTasks: React.FC = () => {
   const [category, setCategory] = useState('Electronics');
   const [platform, setPlatform] = useState<string>('AliExpress');
   const [merchant, setMerchant] = useState('Global Tech Store');
+
+  const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const compressed = await readAndCompressImage(file, 800, 0.82);
+      setImage(compressed);
+      showNotification('Product image uploaded!');
+    } catch (err: any) {
+      showNotification(err?.message || 'Unable to process image');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,14 +229,46 @@ export const AdminTasks: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 font-bold mb-1">Image URL</label>
-                <input
-                  type="url"
-                  value={image}
-                  onChange={(e) => setImage(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-[11px] focus:outline-none focus:border-amber-500"
-                  required
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-slate-400 font-bold">Product Image URL or Upload</label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleProductImageUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingImage}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] flex items-center gap-1 transition-colors"
+                  >
+                    {uploadingImage ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <UploadCloud className="w-3 h-3" />
+                    )}
+                    <span>{uploadingImage ? 'Loading...' : 'Upload Product Image'}</span>
+                  </button>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  {image && (
+                    <img
+                      src={image}
+                      alt="Product preview"
+                      className="w-11 h-11 rounded-lg object-cover border border-slate-700 bg-slate-950 flex-shrink-0"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    value={image}
+                    onChange={(e) => setImage(e.target.value)}
+                    placeholder="Paste URL or click Upload Product Image"
+                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-[11px] focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

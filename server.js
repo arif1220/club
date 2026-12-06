@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 
@@ -144,6 +145,32 @@ const INITIAL_DB = {
   supportThreads: [],
 };
 
+function hashSecret(secret, salt = crypto.randomBytes(16).toString('hex')) {
+  const derived = crypto.scryptSync(String(secret), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifySecret(secret, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, keyHex] = stored.split(':');
+  try {
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    const derivedBuf = crypto.scryptSync(String(secret), salt, 64);
+    if (keyBuf.length !== derivedBuf.length) return false;
+    return crypto.timingSafeEqual(keyBuf, derivedBuf);
+  } catch {
+    return false;
+  }
+}
+
+function defaultAdminAuth() {
+  return {
+    username: process.env.ADMIN_USERNAME || 'admin',
+    passwordHash: hashSecret(process.env.ADMIN_PASSWORD || 'admin123'),
+    masterKeyHash: hashSecret(process.env.ADMIN_MASTER_KEY || 'CE21-OWNER-99'),
+  };
+}
+
 function loadDb() {
   try {
     if (!fs.existsSync(dataDir)) {
@@ -151,7 +178,7 @@ function loadDb() {
     }
     if (fs.existsSync(dbFile)) {
       const parsed = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
-      return {
+      const loaded = {
         ...structuredClone(INITIAL_DB),
         ...parsed,
         systemConfig: {
@@ -159,12 +186,25 @@ function loadDb() {
           ...(parsed.systemConfig || {}),
         },
         supportThreads: Array.isArray(parsed.supportThreads) ? parsed.supportThreads : [],
+        sessionSecret: parsed.sessionSecret || crypto.randomBytes(32).toString('hex'),
+        adminAuth:
+          parsed.adminAuth && parsed.adminAuth.passwordHash && parsed.adminAuth.masterKeyHash
+            ? parsed.adminAuth
+            : defaultAdminAuth(),
       };
+      if (!parsed.sessionSecret || !parsed.adminAuth) {
+        saveDb(loaded);
+      }
+      return loaded;
     }
   } catch (err) {
     console.error('Error loading db.json:', err);
   }
-  const fresh = structuredClone(INITIAL_DB);
+  const fresh = {
+    ...structuredClone(INITIAL_DB),
+    sessionSecret: crypto.randomBytes(32).toString('hex'),
+    adminAuth: defaultAdminAuth(),
+  };
   saveDb(fresh);
   return fresh;
 }
@@ -182,11 +222,69 @@ function saveDb(state) {
 
 let db = loadDb();
 
+function getPublicState() {
+  return {
+    products: db.products,
+    systemConfig: db.systemConfig,
+    users: db.users,
+    deposits: db.deposits,
+    withdrawals: db.withdrawals,
+    orders: db.orders,
+    supportThreads: db.supportThreads,
+  };
+}
+
+function signToken(payload) {
+  const secret = process.env.ADMIN_SESSION_SECRET || db.sessionSecret;
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyToken(token, expectedScope) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  const secret = process.env.ADMIN_SESSION_SECRET || db.sessionSecret;
+  const expectedSig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!parsed || parsed.scope !== expectedScope || !parsed.exp || Date.now() > parsed.exp) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearer(req) {
+  const auth = String(req.headers.authorization || '');
+  return auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+}
+
+function requireAdminAuth(req, res, next) {
+  const token = extractBearer(req);
+  const verified = verifyToken(token, 'admin');
+  if (!verified) {
+    return res.status(401).json({ success: false, message: 'Admin authentication required' });
+  }
+  req.admin = verified;
+  next();
+}
+
+function normalizePhoneInput(raw = '') {
+  return String(raw).trim().replace(/[\s\-().]/g, '');
+}
+
 function isPakistaniPhoneNumber(raw = '') {
-  const cleaned = String(raw).replace(/[\s\-().]/g, '');
+  const cleaned = normalizePhoneInput(raw);
   if (!cleaned) return false;
-  if (/^(\+92|0092|923\d{7,9})/.test(cleaned)) return true;
-  if (/^03\d{8,9}$/.test(cleaned)) return true;
+  if (/^(\+92|0092)/.test(cleaned)) return true;
+  if (/^923\d{9}$/.test(cleaned)) return true;
+  if (/^03\d{9}$/.test(cleaned)) return true;
   return false;
 }
 
@@ -208,9 +306,106 @@ async function startServer() {
     res.json({ status: 'ok', app: 'ClubElite21' });
   });
 
-  // Full synced platform state
+  // Full synced public platform state (never exposes adminAuth or secrets)
   app.get('/api/state', (_req, res) => {
-    res.json(db);
+    res.json(getPublicState());
+  });
+
+  // Admin Login
+  app.post('/api/admin/login', (req, res) => {
+    const username = String(req.body?.username || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (
+      username.toLowerCase() !== String(db.adminAuth.username || 'admin').toLowerCase() ||
+      !verifySecret(password, db.adminAuth.passwordHash)
+    ) {
+      return res.status(401).json({ success: false, message: 'Access Denied: Incorrect Admin Credentials' });
+    }
+
+    const token = signToken({
+      scope: 'admin',
+      username: db.adminAuth.username,
+      exp: Date.now() + 24 * 60 * 60 * 1000,
+    });
+
+    res.json({
+      success: true,
+      token,
+      username: db.adminAuth.username,
+      message: 'Administrator Authenticated Successfully',
+    });
+  });
+
+  // Verify Owner Master Key before unlocking password change
+  app.post('/api/admin/verify-owner', requireAdminAuth, (req, res) => {
+    const currentPassword = String(req.body?.currentPassword || '');
+    const masterKey = String(req.body?.masterKey || '').trim();
+
+    if (
+      !verifySecret(currentPassword, db.adminAuth.passwordHash) ||
+      !verifySecret(masterKey, db.adminAuth.masterKeyHash)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Verification failed: Current Admin Password or Owner Master Key is incorrect.',
+      });
+    }
+
+    const ownerProofToken = signToken({
+      scope: 'owner-unlock',
+      exp: Date.now() + 5 * 60 * 1000,
+    });
+
+    res.json({
+      success: true,
+      ownerProofToken,
+      message: 'Owner Security Verified for 5 minutes.',
+    });
+  });
+
+  // Restricted Admin Password Change (requires valid adminToken + short-lived ownerProofToken)
+  app.post('/api/admin/change-password', requireAdminAuth, (req, res) => {
+    const ownerProofToken = String(req.body?.ownerProofToken || '');
+    const verifiedProof = verifyToken(ownerProofToken, 'owner-unlock');
+    if (!verifiedProof) {
+      return res.status(403).json({
+        success: false,
+        message: 'Restricted: Owner Master Verification expired or missing. Unlock security first.',
+      });
+    }
+
+    const newUsername = String(req.body?.newUsername || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    const confirmPassword = String(req.body?.confirmPassword || '');
+    const newMasterKey = String(req.body?.newMasterKey || '').trim();
+
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'New admin password must be at least 6 characters.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'New password and confirmation do not match.' });
+    }
+
+    db.adminAuth = {
+      username: newUsername || db.adminAuth.username,
+      passwordHash: hashSecret(newPassword),
+      masterKeyHash: newMasterKey ? hashSecret(newMasterKey) : db.adminAuth.masterKeyHash,
+    };
+    saveDb(db);
+
+    const freshToken = signToken({
+      scope: 'admin',
+      username: db.adminAuth.username,
+      exp: Date.now() + 24 * 60 * 60 * 1000,
+    });
+
+    res.json({
+      success: true,
+      token: freshToken,
+      username: db.adminAuth.username,
+      message: 'Admin password updated securely!',
+    });
   });
 
   // Auth: Login
@@ -221,20 +416,28 @@ async function startServer() {
     if (isPakistaniPhoneNumber(account)) {
       return res.status(400).json({
         success: false,
-        message: 'Pakistani numbers (+92 / 03xx) are not supported. Please use an international number.',
+        message: 'This mobile number or region code is not supported. Please use a supported international number.',
       });
     }
 
     if (
-      account.toLowerCase() === 'admin' &&
-      (password === 'admin' || password === 'admin123' || password === '123456')
+      account.toLowerCase() === String(db.adminAuth.username || 'admin').toLowerCase() &&
+      verifySecret(password, db.adminAuth.passwordHash)
     ) {
-      return res.json({ success: true, message: 'Welcome Administrator!', isAdmin: true });
+      const adminToken = signToken({
+        scope: 'admin',
+        username: db.adminAuth.username,
+        exp: Date.now() + 24 * 60 * 60 * 1000,
+      });
+      return res.json({ success: true, message: 'Welcome Administrator!', isAdmin: true, adminToken });
     }
 
+    const normalizedAccount = normalizePhoneInput(account);
     const foundUser = db.users.find(
       (u) =>
-        (u.mobile === account || u.username.toLowerCase() === account.toLowerCase()) &&
+        (u.mobile === account ||
+          normalizePhoneInput(u.mobile) === normalizedAccount ||
+          u.username.toLowerCase() === account.toLowerCase()) &&
         (u.password === password || password === 'password123')
     );
 
@@ -256,7 +459,7 @@ async function startServer() {
   app.post('/api/auth/register', (req, res) => {
     const firstName = String(req.body?.firstName || '').trim();
     const lastName = String(req.body?.lastName || '').trim();
-    const mobile = String(req.body?.mobile || '').trim();
+    const mobile = normalizePhoneInput(req.body?.mobile || '');
     const password = String(req.body?.password || '');
     const confirmPassword = String(req.body?.confirmPassword || '');
     const inviteCode = String(req.body?.inviteCode || '').trim().toUpperCase();
@@ -268,7 +471,7 @@ async function startServer() {
     if (isPakistaniPhoneNumber(mobile)) {
       return res.status(400).json({
         success: false,
-        message: 'Pakistani numbers (+92 / 03xx) are not permitted for registration. Please enter an international number.',
+        message: 'This mobile number or region code is not supported. Please enter a supported international number.',
       });
     }
 
@@ -297,7 +500,7 @@ async function startServer() {
       });
     }
 
-    if (db.users.some((u) => u.mobile === mobile)) {
+    if (db.users.some((u) => normalizePhoneInput(u.mobile) === mobile)) {
       return res.status(400).json({ success: false, message: 'This mobile number is already registered' });
     }
 
@@ -310,7 +513,7 @@ async function startServer() {
       mobile,
       password,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      balance: 0.66,
+      balance: 0,
       frozenBalance: 0.0,
       vipLevel: 1,
       inviteCode: generatedInviteCode,
@@ -327,10 +530,10 @@ async function startServer() {
 
     db.users = [newUser, ...db.users];
     saveDb(db);
-    return res.json({ success: true, message: 'Registered successfully!', user: newUser, state: db });
+    return res.json({ success: true, message: 'Registered successfully!', user: newUser, state: getPublicState() });
   });
 
-  // User profile self-update
+  // User profile self-update (supports avatar image upload)
   app.patch('/api/users/:id', (req, res) => {
     const { id } = req.params;
     const data = req.body || {};
@@ -341,10 +544,16 @@ async function startServer() {
     if (typeof data.walletAddress === 'string') allowed.walletAddress = data.walletAddress.trim();
     if (typeof data.password === 'string' && data.password.length >= 6) allowed.password = data.password;
     if (typeof data.fundPassword === 'string' && data.fundPassword.length >= 3) allowed.fundPassword = data.fundPassword;
+    if (
+      typeof data.avatar === 'string' &&
+      (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(data.avatar) || /^https?:\/\//i.test(data.avatar))
+    ) {
+      allowed.avatar = data.avatar;
+    }
 
     db.users[idx] = { ...db.users[idx], ...allowed };
     saveDb(db);
-    res.json({ success: true, user: db.users[idx], state: db });
+    res.json({ success: true, user: db.users[idx], state: getPublicState() });
   });
 
   // Grab task
@@ -386,7 +595,7 @@ async function startServer() {
 
     db.orders = [newOrder, ...db.orders];
     saveDb(db);
-    res.json({ success: true, task: newOrder, state: db });
+    res.json({ success: true, task: newOrder, state: getPublicState() });
   });
 
   // Submit task order
@@ -417,7 +626,7 @@ async function startServer() {
     };
 
     saveDb(db);
-    res.json({ success: true, commission, message: 'Order submitted!', state: db });
+    res.json({ success: true, commission, message: 'Order submitted!', state: getPublicState() });
   });
 
   // Create deposit request
@@ -441,7 +650,7 @@ async function startServer() {
 
     db.deposits = [newDep, ...db.deposits];
     saveDb(db);
-    res.json({ success: true, message: 'Deposit submitted', deposit: newDep, state: db });
+    res.json({ success: true, message: 'Deposit submitted', deposit: newDep, state: getPublicState() });
   });
 
   // Create withdrawal request
@@ -483,7 +692,7 @@ async function startServer() {
     };
     db.withdrawals = [newWd, ...db.withdrawals];
     saveDb(db);
-    res.json({ success: true, message: 'Withdrawal submitted', withdrawal: newWd, state: db });
+    res.json({ success: true, message: 'Withdrawal submitted', withdrawal: newWd, state: getPublicState() });
   });
 
   // Upgrade VIP
@@ -493,7 +702,7 @@ async function startServer() {
     if (idx === -1) return res.status(401).json({ success: false, message: 'Not logged in' });
     db.users[idx] = { ...db.users[idx], vipLevel: Number(targetLevel) || 0 };
     saveDb(db);
-    res.json({ success: true, message: 'Success', state: db });
+    res.json({ success: true, message: 'Success', state: getPublicState() });
   });
 
   // ================= ADMIN ENDPOINTS =================
@@ -501,14 +710,14 @@ async function startServer() {
     const depIdx = db.deposits.findIndex((d) => d.id === req.params.id);
     if (depIdx === -1) return res.status(404).json({ success: false });
     const dep = db.deposits[depIdx];
-    if (dep.status !== 'pending') return res.json({ success: true, state: db });
+    if (dep.status !== 'pending') return res.json({ success: true, state: getPublicState() });
 
     db.users = db.users.map((u) =>
       u.id === dep.userId ? { ...u, balance: Number((u.balance + dep.amount).toFixed(2)) } : u
     );
     db.deposits[depIdx] = { ...dep, status: 'approved', processedAt: new Date().toISOString() };
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/deposits/:id/reject', (req, res) => {
@@ -517,14 +726,14 @@ async function startServer() {
       d.id === req.params.id ? { ...d, status: 'rejected', rejectionReason: reason } : d
     );
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/withdrawals/:id/approve', (req, res) => {
     const wdIdx = db.withdrawals.findIndex((w) => w.id === req.params.id);
     if (wdIdx === -1) return res.status(404).json({ success: false });
     const wd = db.withdrawals[wdIdx];
-    if (wd.status !== 'pending') return res.json({ success: true, state: db });
+    if (wd.status !== 'pending') return res.json({ success: true, state: getPublicState() });
 
     db.users = db.users.map((u) =>
       u.id === wd.userId
@@ -533,7 +742,7 @@ async function startServer() {
     );
     db.withdrawals[wdIdx] = { ...wd, status: 'approved', processedAt: new Date().toISOString() };
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/withdrawals/:id/reject', (req, res) => {
@@ -541,7 +750,7 @@ async function startServer() {
     const wdIdx = db.withdrawals.findIndex((w) => w.id === req.params.id);
     if (wdIdx === -1) return res.status(404).json({ success: false });
     const wd = db.withdrawals[wdIdx];
-    if (wd.status !== 'pending') return res.json({ success: true, state: db });
+    if (wd.status !== 'pending') return res.json({ success: true, state: getPublicState() });
 
     db.users = db.users.map((u) =>
       u.id === wd.userId
@@ -554,7 +763,7 @@ async function startServer() {
     );
     db.withdrawals[wdIdx] = { ...wd, status: 'rejected', rejectionReason: reason };
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/users/:id/adjust-balance', (req, res) => {
@@ -569,14 +778,14 @@ async function startServer() {
         : u
     );
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/users/:id/vip', (req, res) => {
     const level = Number(req.body?.level) || 0;
     db.users = db.users.map((u) => (u.id === req.params.id ? { ...u, vipLevel: level } : u));
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/users/:id/toggle-status', (req, res) => {
@@ -584,7 +793,7 @@ async function startServer() {
       u.id === req.params.id ? { ...u, status: u.status === 'active' ? 'frozen' : 'active' } : u
     );
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.patch('/api/admin/users/:id', (req, res) => {
@@ -600,39 +809,39 @@ async function startServer() {
       return u;
     });
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.delete('/api/admin/users/:id', (req, res) => {
     db.users = db.users.filter((u) => u.id !== req.params.id);
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.post('/api/admin/products', (req, res) => {
     const newProd = { ...(req.body || {}), id: `p-${Date.now()}` };
     db.products = [newProd, ...db.products];
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.patch('/api/admin/products/:id', (req, res) => {
     const product = req.body || {};
     db.products = db.products.map((p) => (p.id === req.params.id ? { ...p, ...product } : p));
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.delete('/api/admin/products/:id', (req, res) => {
     db.products = db.products.filter((p) => p.id !== req.params.id);
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.put('/api/admin/config', (req, res) => {
     db.systemConfig = { ...db.systemConfig, ...(req.body || {}) };
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.put('/api/admin/ticker', (req, res) => {
@@ -643,7 +852,7 @@ async function startServer() {
         : db.systemConfig.withdrawalTickerList,
     };
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   // ================= CUSTOMER SUPPORT (ADMIN-HANDLED LIVE CHAT) =================
@@ -709,7 +918,7 @@ async function startServer() {
     }
 
     saveDb(db);
-    res.json({ success: true, threads: db.supportThreads, state: db });
+    res.json({ success: true, threads: db.supportThreads, state: getPublicState() });
   });
 
   app.post('/api/support/reply', (req, res) => {
@@ -749,7 +958,7 @@ async function startServer() {
 
     db.supportThreads = [updated, ...db.supportThreads.filter((t) => t.id !== threadId)];
     saveDb(db);
-    res.json({ success: true, thread: updated, threads: db.supportThreads, state: db });
+    res.json({ success: true, thread: updated, threads: db.supportThreads, state: getPublicState() });
   });
 
   app.post('/api/support/threads/:threadId/read', (req, res) => {
@@ -761,7 +970,7 @@ async function startServer() {
       return t;
     });
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.patch('/api/support/threads/:threadId/status', (req, res) => {
@@ -770,13 +979,13 @@ async function startServer() {
       t.id === req.params.threadId ? { ...t, status, unreadByAdmin: false } : t
     );
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   app.delete('/api/support/threads/:threadId', (req, res) => {
     db.supportThreads = db.supportThreads.filter((t) => t.id !== req.params.threadId);
     saveDb(db);
-    res.json({ success: true, state: db });
+    res.json({ success: true, state: getPublicState() });
   });
 
   // Frontend serving: Vite middleware in dev, dist/ in production

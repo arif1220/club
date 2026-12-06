@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { TaskOrder } from '../types';
 import { CheckCircle2, AlertCircle, ShoppingBag, ArrowRight, Loader2, Sparkles, X } from 'lucide-react';
+import { Tilt3D } from './Tilt3D';
 
 interface GrabOrderModalProps {
   isOpen: boolean;
@@ -74,8 +75,8 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl relative border border-teal-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn perspective-1000">
+      <div className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-[0_24px_60px_-12px_rgba(11,177,179,0.5)] relative border border-teal-100 card-3d">
         {/* Close Button */}
         {step !== 'submitting' && (
           <button
@@ -86,17 +87,17 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
           </button>
         )}
 
-        {/* STEP 1: SCANNING / RADAR ANIMATION */}
+        {/* STEP 1: 3D GYROSCOPIC SCANNING ANIMATION */}
         {step === 'scanning' && (
-          <div className="p-8 text-center flex flex-col items-center justify-center">
-            <div className="relative w-36 h-36 flex items-center justify-center my-4">
-              {/* Radar waves */}
-              <div className="absolute inset-0 rounded-full border-2 border-teal-400 opacity-20 animate-ping"></div>
-              <div className="absolute inset-2 rounded-full border border-teal-500/40"></div>
-              <div className="absolute inset-6 rounded-full border-2 border-teal-500/30"></div>
-              {/* Center icon */}
-              <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-[#258586] to-[#33a4a5] flex items-center justify-center text-white shadow-xl shadow-teal-500/30 animate-pulse">
-                <ShoppingBag className="w-9 h-9" />
+          <div className="p-8 text-center flex flex-col items-center justify-center perspective-1000">
+            <div className="relative w-40 h-40 flex items-center justify-center my-4 preserve-3d">
+              {/* 3D Orbital Rings */}
+              <div className="absolute inset-0 rounded-full border-2 border-teal-400 opacity-30 animate-ping"></div>
+              <div className="absolute inset-1 rounded-full border-[3px] border-teal-500/60 border-t-transparent animate-orbit-3d"></div>
+              <div className="absolute inset-3 rounded-full border-[3px] border-cyan-400/70 border-b-transparent animate-orbit-3d-reverse"></div>
+              {/* Center 3D Levitating Orb */}
+              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#23d7d9] via-[#0bb1b3] to-[#056e70] flex items-center justify-center text-white shadow-[0_12px_28px_rgba(11,177,179,0.55),inset_0_2px_4px_rgba(255,255,255,0.6)] animate-float-3d">
+                <ShoppingBag className="w-9 h-9 drop-shadow-xs" />
               </div>
             </div>
 
@@ -113,7 +114,7 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
 
         {/* STEP 2: ORDER MATCHED */}
         {step === 'matched' && matchedOrder && (
-          <div className="p-5 flex flex-col">
+          <div className="p-5 flex flex-col animate-slide-in-3d">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <span className="text-[11px] font-semibold text-teal-600 bg-teal-50 px-2 py-0.5 rounded">
@@ -124,26 +125,28 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
               <span className="text-xs font-bold text-slate-700">AliExpress / Alibaba</span>
             </div>
 
-            {/* Product card preview */}
-            <div className="flex gap-3 my-4 p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <img
-                src={matchedOrder.productImage}
-                alt={matchedOrder.productTitle}
-                className="w-20 h-20 rounded-lg object-cover bg-white border border-slate-200 flex-shrink-0"
-              />
-              <div className="flex-1 flex flex-col justify-between">
-                <h4 className="text-xs font-medium text-slate-800 line-clamp-2 leading-relaxed">
-                  {matchedOrder.productTitle}
-                </h4>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="text-xs text-slate-400">Merchant Price</span>
-                  <span className="text-sm font-bold text-slate-900">${matchedOrder.productPrice.toFixed(2)}</span>
+            {/* 3D Tilt Product card preview */}
+            <Tilt3D maxTilt={8} scale={1.02} className="my-4">
+              <div className="flex gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80 shadow-sm">
+                <img
+                  src={matchedOrder.productImage}
+                  alt={matchedOrder.productTitle}
+                  className="w-20 h-20 rounded-xl object-cover bg-white border border-slate-200 flex-shrink-0 shadow-xs"
+                />
+                <div className="flex-1 flex flex-col justify-between">
+                  <h4 className="text-xs font-medium text-slate-800 line-clamp-2 leading-relaxed">
+                    {matchedOrder.productTitle}
+                  </h4>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-xs text-slate-400">Merchant Price</span>
+                    <span className="text-sm font-bold text-slate-900">${matchedOrder.productPrice.toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            </Tilt3D>
 
             {/* Profit & Commission breakdown */}
-            <div className="space-y-2 bg-gradient-to-r from-teal-50/70 to-emerald-50/70 p-3.5 rounded-xl border border-teal-100 mb-5">
+            <div className="space-y-2 bg-gradient-to-r from-teal-50/80 to-emerald-50/80 p-3.5 rounded-xl border border-teal-100 mb-5">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-slate-600">VIP Commission Rate</span>
                 <span className="font-semibold text-slate-800">
@@ -172,7 +175,7 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
               </button>
               <button
                 onClick={handleSubmit}
-                className="flex-[2] py-3 px-4 rounded-xl bg-gradient-to-r from-[#258586] to-[#33a4a5] hover:opacity-95 text-white font-bold text-xs shadow-md shadow-teal-500/20 active:scale-98 transition-all flex items-center justify-center gap-1.5"
+                className="flex-[2] py-3 px-4 rounded-xl btn-3d-teal text-white font-bold text-xs flex items-center justify-center gap-1.5"
               >
                 <span>Submit Order</span>
                 <ArrowRight className="w-4 h-4" />
@@ -192,14 +195,14 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
 
         {/* STEP 4: SUCCESS */}
         {step === 'success' && (
-          <div className="p-6 text-center flex flex-col items-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3">
+          <div className="p-6 text-center flex flex-col items-center animate-slide-in-3d">
+            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center mb-3 shadow-[0_10px_22px_rgba(16,185,129,0.45)] animate-gentle-3d">
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <h3 className="text-lg font-extrabold text-slate-800">Order Completed!</h3>
             <p className="text-xs text-slate-500 mt-1">Commission credited to your balance instantly</p>
 
-            <div className="my-5 p-4 bg-emerald-50 rounded-xl border border-emerald-100 w-full text-center">
+            <div className="my-5 p-4 bg-emerald-50 rounded-xl border border-emerald-100 w-full text-center shine-3d-sweep">
               <span className="text-xs text-emerald-800 font-medium uppercase tracking-wider block mb-1">
                 Commission Earned
               </span>
@@ -215,7 +218,7 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
               </button>
               <button
                 onClick={handleNext}
-                className="flex-1 py-3 px-3 rounded-xl bg-[#33a4a5] hover:bg-[#258586] text-white text-xs font-bold shadow-md shadow-teal-500/20 flex items-center justify-center gap-1"
+                className="flex-1 py-3 px-3 rounded-xl btn-3d-teal text-white text-xs font-bold flex items-center justify-center gap-1"
               >
                 <span>Next Order</span>
                 <Sparkles className="w-3.5 h-3.5" />

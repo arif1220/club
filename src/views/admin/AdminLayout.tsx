@@ -30,31 +30,38 @@ export const AdminLayout: React.FC = () => {
     withdrawals,
     unreadSupportCount,
     showNotification,
+    adminLogin,
+    adminLogoutSession,
   } = useApp();
 
-  // Admin session authentication state
+  // Admin session authentication state (must hold signed backend token)
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem('ce21_admin_auth') === 'true';
+    return (
+      sessionStorage.getItem('ce21_admin_auth') === 'true' &&
+      Boolean(sessionStorage.getItem('ce21_admin_token'))
+    );
   });
 
-  const [adminUsername, setAdminUsername] = useState('admin');
-  const [adminPassword, setAdminPassword] = useState('admin123');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminLoggingIn, setAdminLoggingIn] = useState(false);
 
   const [currentAdminTab, setCurrentAdminTab] = useState<
     'dashboard' | 'users' | 'deposits' | 'withdrawals' | 'tasks' | 'support' | 'settings'
   >('dashboard');
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      adminUsername.trim().toLowerCase() === 'admin' &&
-      (adminPassword === 'admin123' || adminPassword === '123456' || adminPassword === 'admin')
-    ) {
+    if (adminLoggingIn) return;
+    setAdminLoggingIn(true);
+    const res = await adminLogin(adminUsername, adminPassword);
+    setAdminLoggingIn(false);
+
+    if (res.success) {
       setIsAdminAuthenticated(true);
-      sessionStorage.setItem('ce21_admin_auth', 'true');
-      showNotification('Administrator Authenticated Successfully');
+      setAdminPassword('');
     } else {
-      showNotification('Access Denied: Incorrect Admin Credentials');
+      showNotification(res.message);
     }
   };
 
@@ -67,9 +74,10 @@ export const AdminLayout: React.FC = () => {
 
   const handleAdminLogout = () => {
     setIsAdminAuthenticated(false);
-    sessionStorage.removeItem('ce21_admin_auth');
-    showNotification('Admin session closed');
-    handleExitAdmin();
+    adminLogoutSession();
+    if (window.history.pushState) {
+      window.history.pushState(null, '', '/');
+    }
   };
 
   // If not authenticated as Admin, show the private Admin Security Gate
@@ -105,7 +113,8 @@ export const AdminLayout: React.FC = () => {
                   type="text"
                   value={adminUsername}
                   onChange={(e) => setAdminUsername(e.target.value)}
-                  placeholder="admin"
+                  placeholder="Enter admin username"
+                  autoComplete="username"
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-amber-500 font-mono"
                   required
                 />
@@ -114,7 +123,7 @@ export const AdminLayout: React.FC = () => {
 
             <div>
               <label className="block text-slate-400 font-bold mb-1">
-                Admin Security Key / Password
+                Admin Security Password
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
@@ -124,7 +133,8 @@ export const AdminLayout: React.FC = () => {
                   type="password"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
-                  placeholder="admin123"
+                  placeholder="Enter admin password"
+                  autoComplete="current-password"
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-amber-500 font-mono"
                   required
                 />
@@ -133,14 +143,18 @@ export const AdminLayout: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-amber-500/20 active:scale-98"
+              disabled={adminLoggingIn}
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-amber-500/20 active:scale-98"
             >
-              Sign In to Control Center
+              {adminLoggingIn ? 'Verifying Credentials...' : 'Sign In to Control Center'}
             </button>
           </form>
 
           <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <span className="text-slate-500 text-[11px]">Default: admin / admin123</span>
+            <span className="text-slate-500 text-[11px] flex items-center gap-1">
+              <Lock className="w-3 h-3" />
+              <span>Owner Protected Access</span>
+            </span>
             <button
               type="button"
               onClick={handleExitAdmin}

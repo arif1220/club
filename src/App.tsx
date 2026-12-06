@@ -26,9 +26,29 @@ const AppContent: React.FC = () => {
 
   const [showAuth, setShowAuth] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login');
+  const [authInviteCode, setAuthInviteCode] = useState('');
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
   const [supportTopic, setSupportTopic] = useState<'deposit' | 'withdraw' | 'general'>('general');
+
+  const openAuthModal = (tab: 'login' | 'register' = 'login') => {
+    setAuthInitialTab(tab);
+    setShowAuth(true);
+  };
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const refCode = params.get('ref')?.trim();
+      if (refCode && !currentUser) {
+        setAuthInviteCode(refCode.toUpperCase());
+        setAuthInitialTab('register');
+        setShowAuth(true);
+      }
+    } catch {
+      // Ignore invalid URL query
+    }
+  }, [currentUser]);
 
   const handleOpenDepositSupport = () => {
     setSupportTopic('deposit');
@@ -89,6 +109,7 @@ const AppContent: React.FC = () => {
         <AuthView
           onBack={() => setShowAuth(false)}
           initialTab={authInitialTab}
+          initialInviteCode={authInviteCode}
         />
       );
     }
@@ -105,6 +126,7 @@ const AppContent: React.FC = () => {
             onOpenRecharge={handleOpenDepositSupport}
             onOpenWithdraw={handleOpenWithdrawSupport}
             onOpenRecords={() => setActiveTab('team')}
+            onOpenAuth={openAuthModal}
           />
         );
       case 'vip':
@@ -123,10 +145,7 @@ const AppContent: React.FC = () => {
             onOpenRecharge={handleOpenDepositSupport}
             onOpenWithdraw={handleOpenWithdrawSupport}
             onOpenRecords={() => setActiveTab('team')}
-            onOpenAuth={() => {
-              setAuthInitialTab('login');
-              setShowAuth(true);
-            }}
+            onOpenAuth={openAuthModal}
           />
         );
       default:
@@ -135,6 +154,7 @@ const AppContent: React.FC = () => {
             onOpenRecharge={handleOpenDepositSupport}
             onOpenWithdraw={handleOpenWithdrawSupport}
             onOpenRecords={() => setActiveTab('team')}
+            onOpenAuth={openAuthModal}
           />
         );
     }
@@ -150,9 +170,10 @@ const AppContent: React.FC = () => {
           viewingAsMobile ? 'max-w-[500px] border-x border-slate-700/30' : 'max-w-[768px]'
         }`}
       >
-        {/* Main Application Header with Golden Bag + Club Elite 21 + 🎧 + [EN] */}
+        {/* Main Application Header with Golden Bag + Club Elite 21 + Sign Up + 🎧 + [EN] */}
         {!isSubPage && (
           <Header
+            onOpenSignUp={() => openAuthModal('register')}
             onOpenSupport={() => {
               setSupportTopic('general');
               setShowSupport(true);

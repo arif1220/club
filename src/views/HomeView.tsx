@@ -10,21 +10,24 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowRight,
+  UserPlus,
+  LogIn,
 } from 'lucide-react';
 import { CustomerSupportModal } from '../components/CustomerSupportModal';
+import { Tilt3D } from '../components/Tilt3D';
 
 interface HomeViewProps {
   onOpenRecharge: () => void;
   onOpenWithdraw: () => void;
   onOpenRecords: () => void;
+  onOpenAuth?: (tab?: 'login' | 'register') => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
-  onOpenRecharge,
-  onOpenWithdraw,
   onOpenRecords,
+  onOpenAuth,
 }) => {
-  const { systemConfig, products, setActiveTab, showNotification } = useApp();
+  const { currentUser, systemConfig, products, setActiveTab, showNotification } = useApp();
   const [showSupport, setShowSupport] = useState(false);
   const [supportTopic, setSupportTopic] = useState<'deposit' | 'withdraw' | 'general'>('general');
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -207,10 +210,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   ];
 
   return (
-    <div className="pb-24 bg-white min-h-screen text-slate-800">
+    <div className="pb-24 bg-white min-h-screen text-slate-800 perspective-1000">
       {/* Continuous Horizontal Announcement Ticker */}
       <div className="bg-teal-50/90 border-b border-teal-100 px-3 py-1.5 flex items-center gap-2 overflow-hidden">
-        <div className="flex-shrink-0 w-5 h-5 rounded-full bg-[#0bb1b3] text-white flex items-center justify-center">
+        <div className="flex-shrink-0 w-5 h-5 rounded-full bg-[#0bb1b3] text-white flex items-center justify-center shadow-xs">
           <Volume2 className="w-3 h-3" />
         </div>
         <div className="flex-1 overflow-hidden relative">
@@ -222,85 +225,90 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       <div className="p-4 space-y-5">
-        {/* Auto-Sliding Luxury Hero Carousel */}
-        <div className="relative rounded-2xl overflow-hidden aspect-[16/9] shadow-sm bg-black border border-slate-100 group">
-          <div
-            className="flex h-full transition-transform duration-700 ease-out"
-            style={{ transform: `translateX(-${currentSlide * 100}%)` }}
-          >
-            {heroSlides.map((slide) => (
-              <div
-                key={slide.id}
-                onClick={() => setActiveTab('task')}
-                className="w-full h-full flex-shrink-0 relative cursor-pointer"
-              >
-                <img
-                  src={slide.image}
-                  alt={slide.caption}
-                  className="w-full h-full object-cover object-center"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/20 pointer-events-none"></div>
-                <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#0bb1b3]/90 text-white text-[9px] font-extrabold tracking-widest uppercase shadow-xs">
-                  {slide.badge}
-                </span>
-                <div className="absolute bottom-7 left-4 right-4 text-white text-xs font-serif italic tracking-wider drop-shadow-md">
-                  {slide.caption}
+        {/* 3D Tilt Auto-Sliding Luxury Hero Carousel */}
+        <Tilt3D maxTilt={7} scale={1.01}>
+          <div className="relative rounded-2xl overflow-hidden aspect-[16/9] shadow-[0_18px_36px_-12px_rgba(15,23,42,0.45)] bg-black border border-slate-200/70 group card-3d shine-3d-sweep">
+            <div
+              className="flex h-full transition-transform duration-700 ease-out"
+              style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+            >
+              {heroSlides.map((slide) => (
+                <div
+                  key={slide.id}
+                  onClick={() => setActiveTab('task')}
+                  className="w-full h-full flex-shrink-0 relative cursor-pointer"
+                >
+                  <img
+                    src={slide.image}
+                    alt={slide.caption}
+                    className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/20 pointer-events-none"></div>
+                  <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#0bb1b3]/95 text-white text-[9px] font-extrabold tracking-widest uppercase shadow-md backdrop-blur-xs">
+                    {slide.badge}
+                  </span>
+                  <div className="absolute bottom-7 left-4 right-4 text-white text-xs font-serif italic tracking-wider drop-shadow-md">
+                    {slide.caption}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+
+            {/* Left / Right Manual Slide Arrows */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setCurrentSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+              }}
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center transition-colors backdrop-blur-xs"
+              aria-label="Previous slide"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setCurrentSlide((prev) => (prev + 1) % heroSlides.length);
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/45 hover:bg-black/70 text-white flex items-center justify-center transition-colors backdrop-blur-xs"
+              aria-label="Next slide"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            {/* Indicator Dots */}
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10">
+              {heroSlides.map((slide, idx) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCurrentSlide(idx);
+                  }}
+                  className={`h-1.5 rounded-full transition-all ${
+                    currentSlide === idx ? 'w-5 bg-[#0bb1b3]' : 'w-1.5 bg-white/60'
+                  }`}
+                  aria-label={`Go to slide ${idx + 1}`}
+                />
+              ))}
+            </div>
           </div>
+        </Tilt3D>
 
-          {/* Left / Right Manual Slide Arrows */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCurrentSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
-            }}
-            className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center transition-colors"
-            aria-label="Previous slide"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCurrentSlide((prev) => (prev + 1) % heroSlides.length);
-            }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center transition-colors"
-            aria-label="Next slide"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-
-          {/* Indicator Dots */}
-          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10">
-            {heroSlides.map((slide, idx) => (
-              <button
-                key={slide.id}
-                type="button"
-                onClick={() => setCurrentSlide(idx)}
-                className={`h-1.5 rounded-full transition-all ${
-                  currentSlide === idx ? 'w-5 bg-[#0bb1b3]' : 'w-1.5 bg-white/60'
-                }`}
-                aria-label={`Go to slide ${idx + 1}`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* 4 Action Icons (Withdraw, Recharge, About us, Popular) matching Screenshot 1 */}
+        {/* 4 3D Beveled Tactile Action Icons (Withdraw, Recharge, About us, Popular) */}
         <div className="grid grid-cols-4 gap-2 text-center py-1">
           {/* 1. Withdraw -> Opens Customer Support */}
           <button
             onClick={handleWithdrawClick}
             className="flex flex-col items-center group active:scale-95 transition-transform"
           >
-            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-teal-50/20 group-hover:bg-[#0bb1b3] group-hover:text-white transition-colors shadow-2xs">
+            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-gradient-to-b from-white to-teal-50/80 shadow-[0_5px_0_#99f6e4,0_10px_15px_-5px_rgba(11,177,179,0.3)] group-hover:-translate-y-1 group-hover:bg-[#0bb1b3] group-hover:from-[#16c6c8] group-hover:to-[#078d8f] group-hover:text-white transition-all">
               <TrendingUp className="w-6 h-6 stroke-[2.2px]" />
             </div>
-            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2">Withdraw</span>
+            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2.5">Withdraw</span>
           </button>
 
           {/* 2. Recharge -> Opens Customer Support */}
@@ -308,10 +316,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={handleRechargeClick}
             className="flex flex-col items-center group active:scale-95 transition-transform"
           >
-            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-teal-50/20 group-hover:bg-[#0bb1b3] group-hover:text-white transition-colors shadow-2xs">
+            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-gradient-to-b from-white to-teal-50/80 shadow-[0_5px_0_#99f6e4,0_10px_15px_-5px_rgba(11,177,179,0.3)] group-hover:-translate-y-1 group-hover:bg-[#0bb1b3] group-hover:from-[#16c6c8] group-hover:to-[#078d8f] group-hover:text-white transition-all">
               <Banknote className="w-6 h-6 stroke-[2.2px]" />
             </div>
-            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2">Recharge</span>
+            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2.5">Recharge</span>
           </button>
 
           {/* 3. About us */}
@@ -319,12 +327,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => setShowAboutModal(true)}
             className="flex flex-col items-center group active:scale-95 transition-transform"
           >
-            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-teal-50/20 group-hover:bg-[#0bb1b3] group-hover:text-white transition-colors shadow-2xs">
+            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-gradient-to-b from-white to-teal-50/80 shadow-[0_5px_0_#99f6e4,0_10px_15px_-5px_rgba(11,177,179,0.3)] group-hover:-translate-y-1 group-hover:bg-[#0bb1b3] group-hover:from-[#16c6c8] group-hover:to-[#078d8f] group-hover:text-white transition-all">
               <div className="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center">
                 <span className="text-xs font-bold leading-none">☝</span>
               </div>
             </div>
-            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2">About us</span>
+            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2.5">About us</span>
           </button>
 
           {/* 4. Popular */}
@@ -332,12 +340,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => setShowPopularModal(true)}
             className="flex flex-col items-center group active:scale-95 transition-transform"
           >
-            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-teal-50/20 group-hover:bg-[#0bb1b3] group-hover:text-white transition-colors shadow-2xs">
+            <div className="w-13 h-13 rounded-2xl border-[1.5px] border-[#0bb1b3] text-[#0bb1b3] flex items-center justify-center p-2.5 bg-gradient-to-b from-white to-teal-50/80 shadow-[0_5px_0_#99f6e4,0_10px_15px_-5px_rgba(11,177,179,0.3)] group-hover:-translate-y-1 group-hover:bg-[#0bb1b3] group-hover:from-[#16c6c8] group-hover:to-[#078d8f] group-hover:text-white transition-all">
               <Mail className="w-6 h-6 stroke-[2.2px]" />
             </div>
-            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2">Popular</span>
+            <span className="text-[11px] font-semibold text-[#0bb1b3] mt-2.5">Popular</span>
           </button>
         </div>
+
+        {/* Active Sign Up / Sign In CTA Card for Visitors */}
+        {!currentUser && onOpenAuth && (
+          <div className="bg-gradient-to-r from-[#067e80] via-[#0bb1b3] to-[#16c6c8] rounded-2xl p-3.5 text-white shadow-[0_12px_26px_-8px_rgba(11,177,179,0.45)] border border-teal-200/40 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-black tracking-wide uppercase">Join Club Elite 21</h3>
+              <p className="text-[10px] text-teal-50 mt-0.5">
+                Create your member account or sign in to start earning daily commissions.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenAuth('register')}
+                className="px-3 py-2 rounded-xl bg-white text-[#067e80] font-extrabold text-[11px] uppercase tracking-wide shadow-sm hover:bg-teal-50 active:scale-95 transition-all flex items-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Sign Up</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('login')}
+                className="px-2.5 py-2 rounded-xl bg-slate-900/80 text-white font-bold text-[11px] uppercase tracking-wide hover:bg-slate-900 active:scale-95 transition-all flex items-center gap-1"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Live Sliding Merchant Orders Showcase */}
         {products.length > 0 && (
@@ -357,14 +395,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
 
-            <div className="overflow-hidden rounded-2xl">
+            <div className="overflow-hidden rounded-2xl py-1">
               <div className="animate-slide-left slide-track flex gap-2.5">
                 {[...products, ...products].map((prod, idx) => (
                   <button
                     key={`${prod.id}-${idx}`}
                     type="button"
                     onClick={() => setActiveTab('task')}
-                    className="w-40 flex-shrink-0 bg-white rounded-2xl border border-slate-200/90 p-2 text-left shadow-2xs hover:border-[#0bb1b3] transition-colors"
+                    className="w-40 flex-shrink-0 bg-white rounded-2xl border border-slate-200/90 p-2 text-left card-3d hover:border-[#0bb1b3]"
                   >
                     <div className="relative h-22 rounded-xl overflow-hidden bg-slate-100 mb-2">
                       <img
@@ -372,7 +410,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         alt={prod.title}
                         className="w-full h-full object-cover"
                       />
-                      <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-white">
+                      <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-white">
                         {prod.platform}
                       </span>
                     </div>
@@ -394,7 +432,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
 
-        {/* WITHDRAWAL INFORMATION (Continuous Vertical Slide Loop) */}
+        {/* WITHDRAWAL INFORMATION (3D Vault Container + Continuous Vertical Slide Loop) */}
         <div>
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-xs font-extrabold text-[#006064] tracking-wider uppercase flex items-center gap-1.5">
@@ -410,30 +448,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </div>
 
-          <div className="bg-[#0bb1b3] rounded-3xl p-3 shadow-md overflow-hidden">
-            <div className="h-[176px] overflow-hidden relative">
-              <div className="animate-vertical-slide slide-track space-y-2">
-                {[...tickerItems, ...tickerItems].map((item, idx) => (
-                  <div
-                    key={`${item.id}-${idx}`}
-                    className="bg-white rounded-2xl py-2 px-3 flex items-center justify-between text-xs text-slate-700 shadow-2xs"
-                  >
-                    <div className="flex items-center gap-1.5 font-medium">
-                      <span className="text-slate-400">@</span>
-                      <span className="font-mono text-slate-800">{item.phone}</span>
+          <Tilt3D maxTilt={5} scale={1.008}>
+            <div className="bg-gradient-to-br from-[#14c7c9] via-[#0bb1b3] to-[#067e80] rounded-3xl p-3 shadow-lg card-3d shine-3d-sweep overflow-hidden">
+              <div className="h-[176px] overflow-hidden relative rounded-2xl">
+                <div className="animate-vertical-slide slide-track space-y-2">
+                  {[...tickerItems, ...tickerItems].map((item, idx) => (
+                    <div
+                      key={`${item.id}-${idx}`}
+                      className="bg-white/95 backdrop-blur-xs rounded-2xl py-2 px-3 flex items-center justify-between text-xs text-slate-700 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.2)] border border-white/60"
+                    >
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <span className="text-slate-400">@</span>
+                        <span className="font-mono text-slate-800">{item.phone}</span>
+                      </div>
+                      <div className="h-4 w-px bg-slate-200"></div>
+                      <div className="font-bold text-emerald-600 font-mono">{item.amount}</div>
+                      <div className="h-4 w-px bg-slate-200"></div>
+                      <div className="text-[10px] text-slate-400 font-mono">{item.date}</div>
                     </div>
-                    <div className="h-4 w-px bg-slate-200"></div>
-                    <div className="font-bold text-emerald-600 font-mono">{item.amount}</div>
-                    <div className="h-4 w-px bg-slate-200"></div>
-                    <div className="text-[10px] text-slate-400 font-mono">{item.date}</div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          </Tilt3D>
         </div>
 
-        {/* Partner Section (Active Dual-Row Continuous Horizontal Slides) */}
+        {/* Partner Section (Active Dual-Row 3D Floating Horizontal Slides) */}
         <div className="pt-1 space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-800 tracking-wide">Partner</h3>
@@ -441,14 +481,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           {/* Row 1 sliding left */}
-          <div className="overflow-hidden">
+          <div className="overflow-hidden py-0.5">
             <div className="animate-slide-left slide-track flex gap-2.5">
               {[...partnerRowOne, ...partnerRowOne].map((partner, idx) => (
                 <button
                   key={`${partner.id}-${idx}`}
                   type="button"
                   onClick={() => handlePartnerClick(partner.name)}
-                  className="flex-shrink-0 active:scale-95 transition-transform"
+                  className="flex-shrink-0 hover:-translate-y-0.5 active:scale-95 transition-transform drop-shadow-xs"
                 >
                   {partner.content}
                 </button>
@@ -457,14 +497,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           {/* Row 2 sliding right */}
-          <div className="overflow-hidden">
+          <div className="overflow-hidden py-0.5">
             <div className="animate-slide-right slide-track flex gap-2.5">
               {[...partnerRowTwo, ...partnerRowTwo].map((partner, idx) => (
                 <button
                   key={`${partner.id}-${idx}`}
                   type="button"
                   onClick={() => handlePartnerClick(partner.name)}
-                  className="flex-shrink-0 active:scale-95 transition-transform"
+                  className="flex-shrink-0 hover:-translate-y-0.5 active:scale-95 transition-transform drop-shadow-xs"
                 >
                   {partner.content}
                 </button>

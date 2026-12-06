@@ -493,7 +493,7 @@ export const AdminUsers: React.FC = () => {
                   value={adjustAmount}
                   onChange={(e) => setAdjustAmount(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-amber-500"
-                  min="1"
+                  min="0.01"
                   step="any"
                 />
               </div>

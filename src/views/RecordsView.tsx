@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { Tilt3D } from '../components/Tilt3D';
 
 export const RecordsView: React.FC = () => {
   const { currentUser, orders } = useApp();
@@ -32,13 +33,15 @@ export const RecordsView: React.FC = () => {
   });
 
   return (
-    <div className="pb-24 bg-white min-h-screen text-slate-800">
+    <div className="pb-24 bg-white min-h-screen text-slate-800 perspective-1000">
       <div className="p-4 space-y-3.5">
-        {/* Top Teal My Balance Bar */}
-        <div className="bg-[#0bb1b3] rounded-2xl py-3 px-4 text-center text-white shadow-xs">
-          <span className="text-[11px] font-medium text-teal-100 block">My Balance</span>
-          <span className="text-xl font-extrabold tracking-tight mt-0.5 block">{balance}</span>
-        </div>
+        {/* Top 3D Teal My Balance Bar */}
+        <Tilt3D maxTilt={8} scale={1.01}>
+          <div className="bg-gradient-to-br from-[#14c7c9] via-[#0bb1b3] to-[#067e80] rounded-2xl py-3.5 px-4 text-center text-white card-3d shine-3d-sweep">
+            <span className="text-[11px] font-medium text-teal-100 block">My Balance</span>
+            <span className="text-xl font-extrabold tracking-tight mt-0.5 block drop-shadow-xs">{balance}</span>
+          </div>
+        </Tilt3D>
 
         {/* Filter Pills: ALL, PENDING, COMPLETED, FREEZING */}
         <div className="flex items-center gap-2 overflow-x-auto py-1 text-xs font-bold select-none">
@@ -48,7 +51,7 @@ export const RecordsView: React.FC = () => {
               onClick={() => setFilter(tab)}
               className={`px-3 py-1 rounded-full border transition-all ${
                 filter === tab
-                  ? 'border-slate-800 text-slate-900 bg-white font-extrabold'
+                  ? 'border-slate-800 text-slate-900 bg-white font-extrabold shadow-xs'
                   : 'border-transparent text-teal-600 hover:text-teal-800'
               }`}
             >
@@ -60,16 +63,17 @@ export const RecordsView: React.FC = () => {
         {/* Order Cards List */}
         <div className="space-y-3">
           {filteredOrders.length === 0 ? (
-            <div className="bg-slate-50 rounded-2xl p-8 border border-slate-200/80 text-center text-xs text-slate-500">
+            <div className="bg-slate-50 rounded-2xl p-8 border border-slate-200/80 text-center text-xs text-slate-500 animate-slide-in-3d">
               {currentUser
                 ? 'No order records yet. Open Start to grab and complete merchant tasks.'
                 : 'Sign in to view your order and commission records.'}
             </div>
           ) : (
-            filteredOrders.map((ord) => (
+            filteredOrders.map((ord, idx) => (
               <div
                 key={ord.id}
-                className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-2xs space-y-2.5"
+                style={{ animationDelay: `${Math.min(idx * 45, 300)}ms` }}
+                className="bg-white rounded-2xl p-3.5 border border-slate-200/90 card-3d animate-slide-in-3d space-y-2.5"
               >
                 {/* Row 1: Order ID, Timestamp & Status pill */}
                 <div className="flex items-start justify-between">

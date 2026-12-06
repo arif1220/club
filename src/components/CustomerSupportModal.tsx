@@ -115,12 +115,12 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-3xl max-w-md w-full h-[560px] flex flex-col overflow-hidden shadow-2xl border border-teal-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn perspective-1000">
+      <div className="bg-white rounded-3xl max-w-md w-full h-[560px] flex flex-col overflow-hidden shadow-[0_24px_55px_-12px_rgba(11,177,179,0.45)] border border-teal-100 card-3d">
         {/* Header */}
-        <div className="bg-[#0bb1b3] text-white p-4 flex items-center justify-between shadow-xs">
+        <div className="bg-gradient-to-r from-[#099c9e] via-[#0bb1b3] to-[#13c5c7] text-white p-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shadow-inner">
               <Headphones className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -133,34 +133,36 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-teal-700/50 hover:bg-teal-700 flex items-center justify-center transition-colors text-white"
+            className="w-8 h-8 rounded-full bg-teal-800/40 hover:bg-teal-800/70 flex items-center justify-center transition-colors text-white"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Topic Context Alert Banner */}
-        {initialTopic === 'deposit' && (
-          <div className="bg-teal-50 px-3 py-1.5 text-[11px] text-teal-900 border-b border-teal-100 flex items-center justify-between gap-2">
-            <span className="font-semibold">Recharge / Deposit Proof Channel</span>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-[10px] bg-[#0bb1b3] hover:bg-[#07999b] text-white px-2 py-0.5 rounded font-bold flex items-center gap-1 transition-colors"
-            >
-              <ImagePlus className="w-3 h-3" />
-              <span>Upload Image</span>
-            </button>
-          </div>
-        )}
-        {initialTopic === 'withdraw' && (
-          <div className="bg-rose-50 px-3 py-1.5 text-[11px] text-rose-900 border-b border-rose-100 flex items-center justify-between">
-            <span className="font-semibold">Withdrawal Assistance Channel</span>
-            <span className="text-[10px] bg-rose-600 text-white px-1.5 py-0.2 rounded font-mono font-bold">
-              Fast Clearance
-            </span>
-          </div>
-        )}
+        {/* Topic Context Alert Banner with Image Upload CTA on ALL topics */}
+        <div
+          className={`px-3 py-1.5 text-[11px] border-b flex items-center justify-between gap-2 ${
+            initialTopic === 'withdraw'
+              ? 'bg-rose-50 text-rose-900 border-rose-100'
+              : 'bg-teal-50 text-teal-900 border-teal-100'
+          }`}
+        >
+          <span className="font-semibold">
+            {initialTopic === 'deposit'
+              ? 'Recharge / Deposit Proof Channel'
+              : initialTopic === 'withdraw'
+              ? 'Withdrawal Assistance Channel'
+              : '24/7 Live Support Channel'}
+          </span>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="text-[10px] bg-[#0bb1b3] hover:bg-[#07999b] text-white px-2.5 py-0.5 rounded-md font-bold flex items-center gap-1 transition-colors shadow-xs"
+          >
+            <ImagePlus className="w-3 h-3" />
+            <span>Upload Image</span>
+          </button>
+        </div>
 
         {/* Chat message box */}
         <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#f8fafc]">

@@ -269,6 +269,20 @@ interface AppContextType {
   markSupportRead: (threadId: string, role: 'admin' | 'user') => Promise<void>;
   adminUpdateSupportStatus: (threadId: string, status: 'open' | 'resolved') => Promise<void>;
   adminDeleteSupportThread: (threadId: string) => Promise<void>;
+  // Secure Admin Auth & Restricted Password Gate
+  adminLogin: (username: string, password: string) => Promise<{ success: boolean; message: string }>;
+  adminLogoutSession: () => void;
+  adminVerifyOwner: (
+    currentPassword: string,
+    masterKey: string
+  ) => Promise<{ success: boolean; ownerProofToken?: string; message?: string }>;
+  adminChangePassword: (params: {
+    ownerProofToken: string;
+    newUsername?: string;
+    newPassword: string;
+    confirmPassword: string;
+    newMasterKey?: string;
+  }) => Promise<{ success: boolean; message: string }>;
   // Comprehensive Admin Methods
   adminApproveDeposit: (depositId: string) => Promise<void>;
   adminRejectDeposit: (depositId: string, reason?: string) => Promise<void>;
@@ -291,15 +305,25 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const isPakistaniPhoneNumber = (raw: string): boolean => {
   const cleaned = raw.replace(/[\s\-().]/g, '');
   if (!cleaned) return false;
-  if (/^(\+92|0092|923\d{7,9})/.test(cleaned)) return true;
-  if (/^03\d{8,9}$/.test(cleaned)) return true;
+  if (/^(\+92|0092)/.test(cleaned)) return true;
+  if (/^923\d{9}$/.test(cleaned)) return true;
+  if (/^03\d{9}$/.test(cleaned)) return true;
   return false;
 };
 
+function getAdminHeaders(): Record<string, string> {
+  try {
+    const token = sessionStorage.getItem('ce21_admin_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function apiJson<T = any>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
     ...options,
+    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok && data && typeof data === 'object' && !('success' in data)) {
@@ -404,7 +428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isPakistaniPhoneNumber(cleanAccount)) {
       return {
         success: false,
-        message: 'Pakistani numbers (+92 / 03xx) are not supported. Please use an international number.',
+        message: 'This mobile number or region code is not supported. Please use a supported international number.',
       };
     }
 
@@ -413,6 +437,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         success: boolean;
         message: string;
         isAdmin?: boolean;
+        adminToken?: string;
         user?: User;
       }>('/api/auth/login', {
         method: 'POST',
@@ -424,6 +449,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (data.isAdmin) {
+        if (data.adminToken) {
+          sessionStorage.setItem('ce21_admin_token', data.adminToken);
+          sessionStorage.setItem('ce21_admin_auth', 'true');
+        }
         setIsAdminMode(true);
         showNotification('Logged into Master Admin Control Panel');
         return { success: true, message: 'Welcome Administrator!', isAdmin: true };
@@ -443,6 +472,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Dedicated Master Admin Portal Login & Restricted Password Security Gate
+  const adminLogin = async (username: string, password: string) => {
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        token?: string;
+        username?: string;
+        message?: string;
+      }>('/api/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+
+      if (!data.success || !data.token) {
+        return { success: false, message: data.message || 'Access Denied: Incorrect Admin Credentials' };
+      }
+
+      sessionStorage.setItem('ce21_admin_token', data.token);
+      sessionStorage.setItem('ce21_admin_auth', 'true');
+      showNotification(data.message || 'Administrator Authenticated Successfully');
+      return { success: true, message: data.message || 'Authenticated' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to authenticate with server' };
+    }
+  };
+
+  const adminLogoutSession = () => {
+    try {
+      sessionStorage.removeItem('ce21_admin_token');
+      sessionStorage.removeItem('ce21_admin_auth');
+    } catch {
+      // Ignore storage error
+    }
+    setIsAdminMode(false);
+    showNotification('Admin session closed');
+  };
+
+  const adminVerifyOwner = async (currentPassword: string, masterKey: string) => {
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        ownerProofToken?: string;
+        message?: string;
+      }>('/api/admin/verify-owner', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({ currentPassword, masterKey: masterKey.trim() }),
+      });
+      if (!data.success || !data.ownerProofToken) {
+        return { success: false, message: data.message || 'Owner security verification failed' };
+      }
+      return { success: true, ownerProofToken: data.ownerProofToken, message: data.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to verify owner security' };
+    }
+  };
+
+  const adminChangePassword = async (params: {
+    ownerProofToken: string;
+    newUsername?: string;
+    newPassword: string;
+    confirmPassword: string;
+    newMasterKey?: string;
+  }) => {
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        token?: string;
+        message?: string;
+      }>('/api/admin/change-password', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify(params),
+      });
+      if (!data.success) {
+        return { success: false, message: data.message || 'Failed to update admin password' };
+      }
+      if (data.token) {
+        sessionStorage.setItem('ce21_admin_token', data.token);
+      }
+      showNotification(data.message || 'Admin password updated securely!');
+      return { success: true, message: data.message || 'Admin password updated securely!' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Failed to update admin password' };
+    }
+  };
+
   // Sign up (Strictly with Invite Code, No Gmail, persisted immediately to server)
   const register = async ({
     firstName,
@@ -458,7 +574,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isPakistaniPhoneNumber(mobile.trim())) {
       return {
         success: false,
-        message: 'Pakistani numbers (+92 / 03xx) are not permitted for registration. Please enter an international number.',
+        message: 'This mobile number or region code is not supported. Please enter a supported international number.',
       };
     }
     if (!password || password.length < 6) {
@@ -953,6 +1069,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markSupportRead,
         adminUpdateSupportStatus,
         adminDeleteSupportThread,
+        adminLogin,
+        adminLogoutSession,
+        adminVerifyOwner,
+        adminChangePassword,
         adminApproveDeposit,
         adminRejectDeposit,
         adminApproveWithdrawal,

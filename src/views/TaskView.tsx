@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { GrabOrderModal } from '../components/GrabOrderModal';
-import { Sparkles } from 'lucide-react';
+import { Tilt3D } from '../components/Tilt3D';
 
 export const TaskView: React.FC = () => {
   const { currentUser, orders } = useApp();
@@ -16,84 +16,104 @@ export const TaskView: React.FC = () => {
     : 0;
 
   return (
-    <div className="pb-24 bg-white min-h-screen text-slate-800 flex flex-col justify-between">
-      <div className="p-4 space-y-4">
-        {/* Top Teal Stats Card (Screenshot 3) */}
-        <div className="bg-[#0bb1b3] rounded-3xl p-5 text-white shadow-md">
-          {/* Top row: 3 columns */}
-          <div className="grid grid-cols-3 gap-2 pb-4">
-            <div>
-              <span className="text-[10px] text-teal-100 font-medium block">My Balance</span>
-              <span className="text-base font-extrabold tracking-tight mt-1 block">
-                {balance}
-              </span>
+    <div className="pb-24 bg-white min-h-screen text-slate-800 flex flex-col justify-between perspective-1000">
+      <div className="p-4 space-y-5">
+        {/* Top 3D Holographic Teal Stats Card */}
+        <Tilt3D maxTilt={10} scale={1.015}>
+          <div className="bg-gradient-to-br from-[#16c6c8] via-[#0bb1b3] to-[#067e80] rounded-3xl p-5 text-white card-3d shine-3d-sweep">
+            {/* Top row: 3 columns */}
+            <div className="grid grid-cols-3 gap-2 pb-4">
+              <div>
+                <span className="text-[10px] text-teal-100 font-medium block">My Balance</span>
+                <span className="text-base font-extrabold tracking-tight mt-1 block drop-shadow-xs">
+                  {balance}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-teal-100 font-medium block">Today's commission</span>
+                <span className="text-base font-extrabold tracking-tight mt-1 block drop-shadow-xs">
+                  {todayCommission}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-teal-100 font-medium block">commission</span>
+                <span className="text-base font-extrabold tracking-tight mt-1 block drop-shadow-xs">
+                  {totalCommission}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] text-teal-100 font-medium block">Today's commission</span>
-              <span className="text-base font-extrabold tracking-tight mt-1 block">
-                {todayCommission}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-teal-100 font-medium block">commission</span>
-              <span className="text-base font-extrabold tracking-tight mt-1 block">
-                {totalCommission}
-              </span>
+
+            {/* Bottom row: completed & pending */}
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-teal-300/30">
+              <div>
+                <span className="text-[10px] text-teal-100 font-medium block">completed</span>
+                <span className="text-sm font-extrabold mt-0.5 block">{completedCount}</span>
+              </div>
+              <div></div>
+              <div>
+                <span className="text-[10px] text-teal-100 font-medium block">pending</span>
+                <span className="text-sm font-extrabold mt-0.5 block">{pendingCount}</span>
+              </div>
             </div>
           </div>
+        </Tilt3D>
 
-          {/* Bottom row: completed & pending */}
-          <div className="grid grid-cols-3 gap-2 pt-1 border-t border-teal-400/30">
-            <div>
-              <span className="text-[10px] text-teal-100 font-medium block">completed</span>
-              <span className="text-sm font-extrabold mt-0.5 block">{completedCount}</span>
-            </div>
-            <div></div>
-            <div>
-              <span className="text-[10px] text-teal-100 font-medium block">pending</span>
-              <span className="text-sm font-extrabold mt-0.5 block">{pendingCount}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* "start grabbing orders" Teal Pill Button (Screenshot 3) */}
+        {/* 3D Beveled "start grabbing orders" Button */}
         <div>
           <button
             onClick={() => setIsGrabModalOpen(true)}
-            className="w-full py-3.5 rounded-full bg-[#0bb1b3] hover:bg-[#07999b] text-white font-extrabold text-sm tracking-wide shadow-md shadow-teal-500/20 active:scale-[0.98] transition-all"
+            className="w-full py-3.5 rounded-full btn-3d-teal text-white font-extrabold text-sm tracking-wide uppercase"
           >
             start grabbing orders
           </button>
         </div>
 
-        {/* 3D Hands holding Pink Discount Voucher Artwork (Screenshot 3) */}
-        <div className="relative py-4 flex flex-col items-center justify-center overflow-hidden min-h-[340px]">
-          {/* Floating % discount tickets artwork */}
-          <div className="relative w-full max-w-xs flex items-center justify-center">
-            {/* SVG / Rendered 3D style coupon artwork matching Screenshot 3 */}
-            <div className="relative w-64 h-64 flex items-center justify-center">
-              {/* Floating Pink % coupons */}
-              <div className="absolute top-2 right-6 transform rotate-12 bg-pink-200 text-pink-500 rounded-xl px-4 py-2 font-black text-xl shadow-md border-2 border-dashed border-pink-300 animate-[bounce_4s_infinite]">
-                %
-              </div>
-              <div className="absolute top-16 left-2 transform -rotate-12 bg-pink-200 text-pink-500 rounded-xl px-4 py-2 font-black text-xl shadow-md border-2 border-dashed border-pink-300 animate-[pulse_3s_infinite]">
+        {/* Interactive 3D Floating Coupon & Rotating Gold % Coins Stage */}
+        <div className="relative py-4 flex flex-col items-center justify-center overflow-hidden min-h-[340px] perspective-1000">
+          <Tilt3D maxTilt={14} scale={1.03} glare={false}>
+            <div className="relative w-72 h-68 flex items-center justify-center preserve-3d">
+              {/* Soft 3D Ambient Glow Halo */}
+              <div className="absolute w-52 h-52 rounded-full bg-gradient-to-tr from-teal-300/30 via-pink-300/25 to-amber-300/30 blur-2xl pointer-events-none" />
+
+              {/* Spinning 3D Gold % Coin (Top Right) */}
+              <div
+                className="absolute top-3 right-5 w-12 h-12 rounded-full bg-gradient-to-br from-[#fbf5b7] via-[#d4af37] to-[#9c6e0a] text-white font-black text-xl shadow-[0_8px_18px_rgba(170,124,17,0.45)] border-2 border-[#fff8d6] flex items-center justify-center animate-coin-3d"
+                style={{ transform: 'translateZ(35px)' }}
+              >
                 %
               </div>
 
-              {/* Main Card with Big % and hand graphics */}
-              <div className="relative z-10 w-52 h-32 bg-gradient-to-tr from-pink-300 to-rose-200 rounded-2xl shadow-xl p-4 flex items-center justify-center border-4 border-white transform -rotate-6">
-                <div className="flex items-center gap-2">
-                  <span className="text-4xl font-black text-white drop-shadow-md">%</span>
-                  <div className="text-white text-xs font-bold uppercase tracking-wider">
+              {/* Floating 3D Pink Voucher Chip (Top Left) */}
+              <div
+                className="absolute top-12 left-2 bg-gradient-to-br from-pink-200 to-rose-300 text-rose-600 rounded-xl px-4 py-2 font-black text-xl shadow-[0_10px_20px_-6px_rgba(244,63,94,0.45)] border-2 border-dashed border-white animate-float-3d"
+                style={{ transform: 'translateZ(28px) rotate(-12deg)' }}
+              >
+                %
+              </div>
+
+              {/* Floating 3D Teal Gem Chip (Bottom Right) */}
+              <div
+                className="absolute bottom-14 right-3 bg-gradient-to-br from-[#23d7d9] to-[#0bb1b3] text-white rounded-xl px-3 py-1.5 font-extrabold text-xs shadow-[0_8px_18px_-4px_rgba(11,177,179,0.5)] border border-white/70 animate-gentle-3d"
+                style={{ transform: 'translateZ(32px) rotate(10deg)' }}
+              >
+                VIP BONUS
+              </div>
+
+              {/* Main 3D Floating Discount Coupon Card */}
+              <div className="relative z-10 w-56 h-34 bg-gradient-to-tr from-pink-400 via-rose-300 to-amber-200 rounded-2xl shadow-[0_22px_36px_-10px_rgba(244,63,94,0.45)] p-4 flex items-center justify-center border-4 border-white animate-float-3d shine-3d-sweep">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-4xl font-black text-white drop-shadow-[0_3px_6px_rgba(0,0,0,0.2)]">%</span>
+                  <div className="text-white text-xs font-black uppercase tracking-wider drop-shadow-xs">
                     Discount <br /> Coupon
                   </div>
                 </div>
               </div>
 
-              {/* 3D Style Cartoon Hand sleeves */}
-              <div className="absolute -bottom-2 w-32 h-28 bg-gradient-to-t from-rose-400 to-rose-300 rounded-t-full shadow-lg border-t-4 border-white"></div>
+              {/* 3D Base Pedestal & Shadow */}
+              <div className="absolute -bottom-1 w-34 h-24 bg-gradient-to-t from-rose-500 via-rose-400 to-rose-300 rounded-t-full shadow-[0_-6px_20px_rgba(244,63,94,0.35)] border-t-4 border-white" />
+              <div className="absolute -bottom-3 w-44 h-4 rounded-full bg-slate-900/15 blur-sm" />
             </div>
-          </div>
+          </Tilt3D>
         </div>
       </div>
 
