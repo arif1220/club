@@ -108,6 +108,17 @@ export const AdminSettings: React.FC = () => {
         </h3>
         <div>
           <label className="text-slate-300 font-semibold block mb-1">
+            Live Sliding Announcement Ticker Text
+          </label>
+          <input
+            type="text"
+            value={formData.announcement}
+            onChange={(e) => handleChange('announcement', e.target.value)}
+            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500"
+          />
+        </div>
+        <div>
+          <label className="text-slate-300 font-semibold block mb-1">
             Banner Image URL (Diamond Ring / Luxury Collection)
           </label>
           <input

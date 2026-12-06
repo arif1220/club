@@ -4,7 +4,7 @@ import { GrabOrderModal } from '../components/GrabOrderModal';
 import { Sparkles } from 'lucide-react';
 
 export const TaskView: React.FC = () => {
-  const { currentUser } = useApp();
+  const { currentUser, orders } = useApp();
   const [isGrabModalOpen, setIsGrabModalOpen] = useState(false);
 
   // Default values matching Screenshot 3 if empty
@@ -12,6 +12,9 @@ export const TaskView: React.FC = () => {
   const todayCommission = currentUser ? currentUser.todayEarnings.toFixed(2) : '530.66';
   const totalCommission = currentUser ? currentUser.totalEarnings.toFixed(2) : '530.66';
   const completedCount = currentUser ? currentUser.todayCompletedOrders : 11;
+  const pendingCount = currentUser
+    ? orders.filter((o) => o.userId === currentUser.id && o.status === 'pending').length
+    : 0;
 
   return (
     <div className="pb-24 bg-white min-h-screen text-slate-800 flex flex-col justify-between">
@@ -49,7 +52,7 @@ export const TaskView: React.FC = () => {
             <div></div>
             <div>
               <span className="text-[10px] text-teal-100 font-medium block">pending</span>
-              <span className="text-sm font-extrabold mt-0.5 block">0</span>
+              <span className="text-sm font-extrabold mt-0.5 block">{pendingCount}</span>
             </div>
           </div>
         </div>

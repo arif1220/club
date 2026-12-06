@@ -1,5 +1,4 @@
 import React from 'react';
-import { useApp } from '../context/AppContext';
 import { Headphones } from 'lucide-react';
 
 interface HeaderProps {
@@ -7,7 +6,6 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenSupport }) => {
-  const { language, setLanguage } = useApp();
 
   return (
     <header className="bg-white sticky top-0 z-40 border-b border-slate-100 shadow-xs select-none">
@@ -61,13 +59,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSupport }) => {
             <Headphones className="w-5 h-5 stroke-[2.2px]" />
           </button>
 
-          <button
-            onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
-            className="border-[1.5px] border-slate-800 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-800 uppercase tracking-wider hover:bg-slate-100 transition-colors"
-            title="Change Language"
+          <span
+            className="border-[1.5px] border-slate-800 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-800 uppercase tracking-wider"
+            title="Language: English"
           >
-            {language.toUpperCase()}
-          </button>
+            EN
+          </span>
         </div>
       </div>
     </header>

@@ -40,12 +40,12 @@ interface AppContextType {
   withdrawals: WithdrawalRequest[];
   activeTab: 'home' | 'task' | 'vip' | 'team' | 'mine';
   isAdminMode: boolean;
-  language: 'en' | 'ur';
+  language: 'en';
   viewingAsMobile: boolean;
   notification: string | null;
   setActiveTab: (tab: 'home' | 'task' | 'vip' | 'team' | 'mine') => void;
   setIsAdminMode: (admin: boolean) => void;
-  setLanguage: (lang: 'en' | 'ur') => void;
+  setLanguage: (lang: 'en') => void;
   setViewingAsMobile: (val: boolean) => void;
   showNotification: (msg: string) => void;
   login: (mobile: string, pass: string) => { success: boolean; message: string; isAdmin?: boolean };
@@ -107,7 +107,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activeTab, setActiveTab] = useState<'home' | 'task' | 'vip' | 'team' | 'mine'>('home');
   const [isAdminMode, setIsAdminMode] = useState<boolean>(false);
-  const [language, setLanguage] = useState<'en' | 'ur'>('en');
+  const [language, setLanguage] = useState<'en'>('en');
   const [viewingAsMobile, setViewingAsMobile] = useState<boolean>(true);
   const [notification, setNotification] = useState<string | null>(null);
 
@@ -280,6 +280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
     };
 
+    setOrders((prev) => [newOrder, ...prev]);
     return { success: true, task: newOrder };
   };
 

@@ -17,8 +17,8 @@ export const BannerSlider: React.FC = () => {
     {
       id: 2,
       tag: 'FAST WITHDRAWALS',
-      title: 'USDT & Local Bank Payouts',
-      subtitle: 'Instant processing for EasyPaisa, JazzCash & USDT-TRC20',
+      title: 'USDT TRC-20 Instant Payouts',
+      subtitle: '24/7 automated settlement & dedicated supervisor clearance',
       bg: 'bg-gradient-to-r from-slate-900 via-teal-900 to-slate-800',
       highlight: '0% Processing Fee on VIP3+',
       icon: <Zap className="w-8 h-8 text-teal-300" />,

@@ -3,17 +3,13 @@ import { useApp } from '../context/AppContext';
 import {
   CreditCard,
   FileText,
-  DollarSign,
   Wallet,
   Clock,
   Fingerprint,
   Lock,
   Link as LinkIcon,
-  Copy,
-  Check,
   X,
-  Shield,
-  LogOut,
+  LogIn,
 } from 'lucide-react';
 import { CustomerSupportModal } from '../components/CustomerSupportModal';
 
@@ -25,21 +21,22 @@ interface ProfileViewProps {
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
-  onOpenRecharge,
-  onOpenWithdraw,
   onOpenRecords,
+  onOpenAuth,
 }) => {
-  const { currentUser, logout, showNotification, setActiveTab } = useApp();
+  const { currentUser, logout, updateProfile, showNotification, setActiveTab } = useApp();
   const [copied, setCopied] = useState(false);
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [showSupport, setShowSupport] = useState(false);
   const [supportTopic, setSupportTopic] = useState<'deposit' | 'withdraw' | 'general'>('general');
   const [newPassword, setNewPassword] = useState('');
-  const [walletAddr, setWalletAddr] = useState('TY18xP76KqW99eZ1mO8pLsR54c');
+  const [walletAddr, setWalletAddr] = useState(
+    currentUser?.walletAddress || 'TY18xP76KqW99eZ1mO8pLsR54c'
+  );
 
-  const phone = currentUser ? currentUser.mobile : '1911170575';
+  const phone = currentUser ? currentUser.mobile : 'Guest Member';
   const inviteCode = currentUser ? currentUser.inviteCode : 'EHNMKF';
-  const balance = currentUser ? currentUser.balance.toFixed(2) : '0.66';
+  const balance = currentUser ? currentUser.balance.toFixed(2) : '0.00';
   const frozen = currentUser ? currentUser.frozenBalance.toFixed(2) : '0.00';
 
   const handleCopyCode = () => {
@@ -51,7 +48,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleSavePassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword) return;
+    if (!newPassword || newPassword.length < 6) {
+      showNotification('Password must be at least 6 characters');
+      return;
+    }
+    if (currentUser) {
+      updateProfile({ password: newPassword });
+    }
     showNotification('Password updated successfully!');
     setActiveModal(null);
     setNewPassword('');
@@ -59,7 +62,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleSaveWallet = (e: React.FormEvent) => {
     e.preventDefault();
-    showNotification('Wallet address bound successfully!');
+    if (!walletAddr.trim()) return;
+    if (currentUser) {
+      updateProfile({ walletAddress: walletAddr.trim() });
+    }
+    showNotification('USDT TRC-20 Wallet address bound successfully!');
     setActiveModal(null);
   };
 
@@ -79,7 +86,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-sm text-slate-800 font-mono">{phone}</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white leading-none">
-                Free
+                {currentUser ? `VIP ${currentUser.vipLevel}` : 'Free'}
               </span>
             </div>
 
@@ -94,7 +101,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             <div className="text-xs text-slate-700 font-medium mt-1">
-              Credit Score: <span className="font-bold text-slate-900">100</span>
+              Credit Score:{' '}
+              <span className="font-bold text-slate-900">{currentUser?.creditScore ?? 100}</span>
             </div>
           </div>
         </div>
@@ -208,7 +216,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="flex flex-col items-center group active:scale-95 transition-transform"
           >
             <div className="w-13 h-13 rounded-full bg-slate-800 text-white flex items-center justify-center shadow-xs group-hover:bg-[#0bb1b3] transition-colors">
-              {/* Tether ₮ icon */}
               <span className="font-serif font-black text-lg leading-none">₮</span>
             </div>
             <span className="text-[11px] font-semibold text-slate-800 mt-2">USDT</span>
@@ -241,16 +248,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         </div>
 
-        {/* Logout Button (Screenshot 5) */}
-        <div className="pt-4">
-          <button
-            onClick={logout}
-            className="w-full py-3.5 rounded-full bg-[#0bb1b3] hover:bg-[#07999b] text-white font-extrabold text-sm tracking-wide shadow-md shadow-teal-500/20 active:scale-[0.98] transition-all"
-          >
-            Logout
-          </button>
+        {/* Logout / Sign In Button */}
+        <div className="pt-4 space-y-2">
+          {currentUser ? (
+            <button
+              onClick={() => {
+                logout();
+                onOpenAuth?.();
+              }}
+              className="w-full py-3.5 rounded-full bg-[#0bb1b3] hover:bg-[#07999b] text-white font-extrabold text-sm tracking-wide shadow-md shadow-teal-500/20 active:scale-[0.98] transition-all"
+            >
+              Logout
+            </button>
+          ) : (
+            <button
+              onClick={() => onOpenAuth?.()}
+              className="w-full py-3.5 rounded-full bg-[#0bb1b3] hover:bg-[#07999b] text-white font-extrabold text-sm tracking-wide shadow-md shadow-teal-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Sign In / Sign Up</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Customer Support Modal for Withdraw & Recharge */}
+      <CustomerSupportModal
+        isOpen={showSupport}
+        onClose={() => setShowSupport(false)}
+        initialTopic={supportTopic}
+      />
 
       {/* Account Details Modal */}
       {activeModal === 'account' && (
@@ -265,20 +292,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <h3 className="font-extrabold text-sm text-slate-800 mb-3">Account Details</h3>
             <div className="space-y-2 text-xs text-slate-600 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
               <div className="flex justify-between">
+                <span>Full Name:</span>
+                <span className="font-bold text-slate-900">
+                  {currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : 'Guest'}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span>Account Phone:</span>
                 <span className="font-mono font-bold text-slate-900">{phone}</span>
               </div>
               <div className="flex justify-between">
                 <span>Member Tier:</span>
-                <span className="font-bold text-[#0bb1b3]">Standard Free Member</span>
+                <span className="font-bold text-[#0bb1b3]">
+                  VIP {currentUser?.vipLevel ?? 0} Member
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Registration Date:</span>
-                <span className="font-mono">2026-05-18 10:24</span>
+                <span className="font-mono">{currentUser?.createdAt || '2026-05-18 10:24'}</span>
               </div>
               <div className="flex justify-between">
                 <span>Security Rating:</span>
-                <span className="font-bold text-emerald-600">100 / 100</span>
+                <span className="font-bold text-emerald-600">{currentUser?.creditScore ?? 100} / 100</span>
               </div>
             </div>
             <button
@@ -310,6 +345,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex justify-between">
                 <span>Frozen Deposit:</span>
                 <span className="font-mono">${frozen}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Today Earnings:</span>
+                <span className="font-bold text-emerald-600">
+                  ${(currentUser?.todayEarnings ?? 0).toFixed(2)}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Commission Yield Rate:</span>

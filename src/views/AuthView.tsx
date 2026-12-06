@@ -53,7 +53,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
 
     // Strict validation: Invite code cannot be empty!
     if (!inviteCode.trim()) {
-      showNotification('Error: Referral / Invite code is strictly required! You cannot sign up without an invite code. (ریفرل کوڈ لازمی ہے)');
+      showNotification('Error: Referral / Invite code is strictly required! You cannot sign up without an invite code.');
       return;
     }
 
