@@ -22,7 +22,7 @@ export const WithdrawView: React.FC<WithdrawViewProps> = ({ onBack }) => {
   const feeAmount = (withdrawNum * systemConfig.withdrawalFeePercent) / 100;
   const netReceived = Math.max(0, withdrawNum - feeAmount);
 
-  const handleWithdrawSubmit = (e: React.FormEvent) => {
+  const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (withdrawNum < systemConfig.minWithdrawal) {
       showNotification(`Minimum withdrawal is $${systemConfig.minWithdrawal}`);
@@ -38,14 +38,12 @@ export const WithdrawView: React.FC<WithdrawViewProps> = ({ onBack }) => {
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      const res = createWithdrawal(withdrawNum, 'USDT-TRC20', accountDetails.trim(), fundPassword);
-      setIsSubmitting(false);
-      if (res.success) {
-        showNotification('Withdrawal requested! Please contact Supervisor for expedited clearance.');
-        setShowSupport(true);
-      }
-    }, 700);
+    const res = await createWithdrawal(withdrawNum, 'USDT-TRC20', accountDetails.trim(), fundPassword);
+    setIsSubmitting(false);
+    if (res.success) {
+      showNotification('Withdrawal requested! Please contact Supervisor for expedited clearance.');
+      setShowSupport(true);
+    }
   };
 
   return (

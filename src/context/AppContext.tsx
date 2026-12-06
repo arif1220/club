@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   User,
   Product,
@@ -9,16 +9,13 @@ import {
   WithdrawalRequest,
   TeamMember,
   TickerItem,
+  SupportThread,
 } from '../types';
 import {
-  INITIAL_USERS,
-  INITIAL_PRODUCTS,
-  INITIAL_VIP_TIERS,
-  INITIAL_SYSTEM_CONFIG,
-  INITIAL_DEPOSITS,
-  INITIAL_WITHDRAWALS,
-  INITIAL_ORDERS,
-} from '../data/mockData';
+  DEFAULT_VIP_TIERS,
+  DEFAULT_PRODUCTS,
+  DEFAULT_SYSTEM_CONFIG,
+} from '../data/defaults';
 
 interface RegisterParams {
   firstName: string;
@@ -27,6 +24,26 @@ interface RegisterParams {
   password: string;
   confirmPassword: string;
   inviteCode: string;
+}
+
+interface SendSupportParams {
+  threadId: string;
+  userId: string | null;
+  userName: string;
+  userMobile: string;
+  topic: 'deposit' | 'withdraw' | 'general';
+  text: string;
+  imageUrl?: string;
+}
+
+interface BackendState {
+  users: User[];
+  products: Product[];
+  systemConfig: SystemConfig;
+  orders: TaskOrder[];
+  deposits: DepositRequest[];
+  withdrawals: WithdrawalRequest[];
+  supportThreads?: SupportThread[];
 }
 
 interface AppContextType {
@@ -38,6 +55,8 @@ interface AppContextType {
   orders: TaskOrder[];
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
+  supportThreads: SupportThread[];
+  unreadSupportCount: number;
   activeTab: 'home' | 'task' | 'vip' | 'team' | 'mine';
   isAdminMode: boolean;
   language: 'en';
@@ -48,62 +67,92 @@ interface AppContextType {
   setLanguage: (lang: 'en') => void;
   setViewingAsMobile: (val: boolean) => void;
   showNotification: (msg: string) => void;
-  login: (mobile: string, pass: string) => { success: boolean; message: string; isAdmin?: boolean };
-  register: (params: RegisterParams) => { success: boolean; message: string };
+  refreshState: () => Promise<void>;
+  login: (mobile: string, pass: string) => Promise<{ success: boolean; message: string; isAdmin?: boolean }>;
+  register: (params: RegisterParams) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
-  grabNewTask: () => { success: boolean; task?: TaskOrder; message?: string };
-  submitTaskOrder: (orderId: string) => { success: boolean; commission: number; message: string };
-  createDeposit: (amount: number, channel: any, txHash: string, screenshotUrl?: string) => { success: boolean; message: string };
-  createWithdrawal: (amount: number, channel: any, accountDetails: string, fundPassword?: string) => { success: boolean; message: string };
-  upgradeVIP: (targetLevel: number) => { success: boolean; message: string };
-  updateProfile: (data: Partial<User>) => void;
+  grabNewTask: () => Promise<{ success: boolean; task?: TaskOrder; message?: string }>;
+  submitTaskOrder: (orderId: string) => Promise<{ success: boolean; commission: number; message: string }>;
+  createDeposit: (
+    amount: number,
+    channel: any,
+    txHash: string,
+    screenshotUrl?: string
+  ) => Promise<{ success: boolean; message: string }>;
+  createWithdrawal: (
+    amount: number,
+    channel: any,
+    accountDetails: string,
+    fundPassword?: string
+  ) => Promise<{ success: boolean; message: string }>;
+  upgradeVIP: (targetLevel: number) => Promise<{ success: boolean; message: string }>;
+  updateProfile: (data: Partial<User>) => Promise<void>;
   getUserTeam: (userId: string) => TeamMember[];
+  // Live Customer Support Methods
+  sendSupportMessage: (params: SendSupportParams) => Promise<{ success: boolean; message?: string }>;
+  adminReplySupport: (threadId: string, text: string, imageUrl?: string) => Promise<{ success: boolean; message?: string }>;
+  markSupportRead: (threadId: string, role: 'admin' | 'user') => Promise<void>;
+  adminUpdateSupportStatus: (threadId: string, status: 'open' | 'resolved') => Promise<void>;
+  adminDeleteSupportThread: (threadId: string) => Promise<void>;
   // Comprehensive Admin Methods
-  adminApproveDeposit: (depositId: string) => void;
-  adminRejectDeposit: (depositId: string, reason?: string) => void;
-  adminApproveWithdrawal: (withdrawalId: string) => void;
-  adminRejectWithdrawal: (withdrawalId: string, reason?: string) => void;
-  adminAdjustBalance: (userId: string, amount: number, isAddition: boolean) => void;
-  adminChangeUserVIP: (userId: string, level: number) => void;
-  adminToggleUserStatus: (userId: string) => void;
-  adminUpdateUserFull: (userId: string, updatedData: Partial<User>) => void;
-  adminDeleteUser: (userId: string) => void;
-  adminAddProduct: (product: Omit<Product, 'id'>) => void;
-  adminUpdateProduct: (product: Product) => void;
-  adminDeleteProduct: (productId: string) => void;
-  adminUpdateConfig: (newConfig: Partial<SystemConfig>) => void;
-  adminUpdateTickerList: (newList: TickerItem[]) => void;
-  resetAllData: () => void;
+  adminApproveDeposit: (depositId: string) => Promise<void>;
+  adminRejectDeposit: (depositId: string, reason?: string) => Promise<void>;
+  adminApproveWithdrawal: (withdrawalId: string) => Promise<void>;
+  adminRejectWithdrawal: (withdrawalId: string, reason?: string) => Promise<void>;
+  adminAdjustBalance: (userId: string, amount: number, isAddition: boolean) => Promise<void>;
+  adminChangeUserVIP: (userId: string, level: number) => Promise<void>;
+  adminToggleUserStatus: (userId: string) => Promise<void>;
+  adminUpdateUserFull: (userId: string, updatedData: Partial<User>) => Promise<void>;
+  adminDeleteUser: (userId: string) => Promise<void>;
+  adminAddProduct: (product: Omit<Product, 'id'>) => Promise<void>;
+  adminUpdateProduct: (product: Product) => Promise<void>;
+  adminDeleteProduct: (productId: string) => Promise<void>;
+  adminUpdateConfig: (newConfig: Partial<SystemConfig>) => Promise<void>;
+  adminUpdateTickerList: (newList: TickerItem[]) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+export const isPakistaniPhoneNumber = (raw: string): boolean => {
+  const cleaned = raw.replace(/[\s\-().]/g, '');
+  if (!cleaned) return false;
+  if (/^(\+92|0092|923\d{7,9})/.test(cleaned)) return true;
+  if (/^03\d{8,9}$/.test(cleaned)) return true;
+  return false;
+};
+
+async function apiJson<T = any>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && data && typeof data === 'object' && !('success' in data)) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const loadStored = <T,>(key: string, defaultVal: T): T => {
+  const loadStoredId = (): string | null => {
     try {
-      const item = localStorage.getItem(`clubelite21_v2_${key}`);
-      return item ? JSON.parse(item) : defaultVal;
+      const item = localStorage.getItem('clubelite21_v4_currentUserId');
+      return item ? JSON.parse(item) : null;
     } catch {
-      return defaultVal;
+      return null;
     }
   };
 
-  const saveStored = <T,>(key: string, val: T) => {
-    try {
-      localStorage.setItem(`clubelite21_v2_${key}`, JSON.stringify(val));
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const [users, setUsers] = useState<User[]>(() => loadStored('users', INITIAL_USERS));
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadStored('currentUserId', 'u1'));
-  const [products, setProducts] = useState<Product[]>(() => loadStored('products', INITIAL_PRODUCTS));
-  const [vipTiers] = useState<VIPTier[]>(INITIAL_VIP_TIERS);
-  const [systemConfig, setSystemConfig] = useState<SystemConfig>(() => loadStored('config', INITIAL_SYSTEM_CONFIG));
-  const [orders, setOrders] = useState<TaskOrder[]>(() => loadStored('orders', INITIAL_ORDERS));
-  const [deposits, setDeposits] = useState<DepositRequest[]>(() => loadStored('deposits', INITIAL_DEPOSITS));
-  const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>(() => loadStored('withdrawals', INITIAL_WITHDRAWALS));
+  const [users, setUsers] = useState<User[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(loadStoredId);
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [vipTiers] = useState<VIPTier[]>(DEFAULT_VIP_TIERS);
+  const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
+  const [orders, setOrders] = useState<TaskOrder[]>([]);
+  const [deposits, setDeposits] = useState<DepositRequest[]>([]);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
+  const [supportThreads, setSupportThreads] = useState<SupportThread[]>([]);
+  const [hasSyncedServer, setHasSyncedServer] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<'home' | 'task' | 'vip' | 'team' | 'mine'>('home');
   const [isAdminMode, setIsAdminMode] = useState<boolean>(false);
@@ -111,13 +160,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [viewingAsMobile, setViewingAsMobile] = useState<boolean>(true);
   const [notification, setNotification] = useState<string | null>(null);
 
-  useEffect(() => saveStored('users', users), [users]);
-  useEffect(() => saveStored('currentUserId', currentUserId), [currentUserId]);
-  useEffect(() => saveStored('products', products), [products]);
-  useEffect(() => saveStored('config', systemConfig), [systemConfig]);
-  useEffect(() => saveStored('orders', orders), [orders]);
-  useEffect(() => saveStored('deposits', deposits), [deposits]);
-  useEffect(() => saveStored('withdrawals', withdrawals), [withdrawals]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('clubelite21_v4_currentUserId', JSON.stringify(currentUserId));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [currentUserId]);
+
+  const applyServerState = useCallback((state?: BackendState | null) => {
+    if (!state) return;
+    if (Array.isArray(state.users)) setUsers(state.users);
+    if (Array.isArray(state.products)) setProducts(state.products);
+    if (state.systemConfig) setSystemConfig(state.systemConfig);
+    if (Array.isArray(state.orders)) setOrders(state.orders);
+    if (Array.isArray(state.deposits)) setDeposits(state.deposits);
+    if (Array.isArray(state.withdrawals)) setWithdrawals(state.withdrawals);
+    if (Array.isArray(state.supportThreads)) setSupportThreads(state.supportThreads);
+  }, []);
+
+  const refreshState = useCallback(async () => {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data: BackendState = await res.json();
+      applyServerState(data);
+      setHasSyncedServer(true);
+    } catch {
+      // Keep current state if temporary network glitch occurs
+    }
+  }, [applyServerState]);
+
+  // Initial sync + real-time polling so new users, approvals, and support chat update live across Admin & Client
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      if (!active) return;
+      await refreshState();
+    };
+    poll();
+    const interval = setInterval(poll, 2500);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [refreshState]);
+
+  // Ensure deleted or reset user sessions are cleared after server sync
+  useEffect(() => {
+    if (hasSyncedServer && currentUserId && !users.some((u) => u.id === currentUserId)) {
+      setCurrentUserId(null);
+    }
+  }, [hasSyncedServer, currentUserId, users]);
 
   const showNotification = (msg: string) => {
     setNotification(msg);
@@ -127,40 +221,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const currentUser = users.find((u) => u.id === currentUserId) || null;
+  const unreadSupportCount = supportThreads.filter((t) => t.unreadByAdmin).length;
 
   // Sign in / Login (Number + Password)
-  const login = (account: string, pass: string) => {
+  const login = async (account: string, pass: string) => {
     const cleanAccount = account.trim();
-    // Admin Master Login
-    if (
-      (cleanAccount.toLowerCase() === 'admin' || cleanAccount === '03000000000') &&
-      (pass === 'admin' || pass === 'admin123' || pass === '123456')
-    ) {
-      setIsAdminMode(true);
-      showNotification('Logged into Master Admin Control Panel');
-      return { success: true, message: 'Welcome Administrator!', isAdmin: true };
+    if (isPakistaniPhoneNumber(cleanAccount)) {
+      return {
+        success: false,
+        message: 'Pakistani numbers (+92 / 03xx) are not supported. Please use an international number.',
+      };
     }
 
-    const foundUser = users.find(
-      (u) =>
-        (u.mobile === cleanAccount || u.username.toLowerCase() === cleanAccount.toLowerCase()) &&
-        (u.password === pass || pass === 'password123')
-    );
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        message: string;
+        isAdmin?: boolean;
+        user?: User;
+      }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ account: cleanAccount, password: pass }),
+      });
 
-    if (foundUser) {
-      if (foundUser.status === 'frozen') {
-        return { success: false, message: 'Your account is suspended. Please contact customer support.' };
+      if (!data.success) {
+        return { success: false, message: data.message || 'Login failed' };
       }
-      setCurrentUserId(foundUser.id);
-      showNotification(`Welcome back, ${foundUser.firstName || foundUser.username}!`);
-      return { success: true, message: 'Login successful!' };
-    }
 
-    return { success: false, message: 'Incorrect mobile number or password.' };
+      if (data.isAdmin) {
+        setIsAdminMode(true);
+        showNotification('Logged into Master Admin Control Panel');
+        return { success: true, message: 'Welcome Administrator!', isAdmin: true };
+      }
+
+      if (data.user) {
+        setUsers((prev) => (prev.some((u) => u.id === data.user!.id) ? prev : [data.user!, ...prev]));
+        setCurrentUserId(data.user.id);
+        await refreshState();
+        showNotification(`Welcome back, ${data.user.firstName || data.user.username}!`);
+        return { success: true, message: 'Login successful!' };
+      }
+
+      return { success: false, message: 'Incorrect mobile number or password.' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to connect to server' };
+    }
   };
 
-  // Sign up (Strictly with Invite Code, No Gmail!)
-  const register = ({
+  // Sign up (Strictly with Invite Code, No Gmail, persisted immediately to server)
+  const register = async ({
     firstName,
     lastName,
     mobile,
@@ -168,15 +277,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     confirmPassword,
     inviteCode,
   }: RegisterParams) => {
-    // 1. Check required fields
-    if (!firstName.trim()) {
-      return { success: false, message: 'First Name is required' };
-    }
-    if (!lastName.trim()) {
-      return { success: false, message: 'Last Name is required' };
-    }
-    if (!mobile.trim()) {
-      return { success: false, message: 'Mobile Number is required' };
+    if (!firstName.trim()) return { success: false, message: 'First Name is required' };
+    if (!lastName.trim()) return { success: false, message: 'Last Name is required' };
+    if (!mobile.trim()) return { success: false, message: 'Mobile Number is required' };
+    if (isPakistaniPhoneNumber(mobile.trim())) {
+      return {
+        success: false,
+        message: 'Pakistani numbers (+92 / 03xx) are not permitted for registration. Please enter an international number.',
+      };
     }
     if (!password || password.length < 6) {
       return { success: false, message: 'Password must be at least 6 characters' };
@@ -184,63 +292,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (password !== confirmPassword) {
       return { success: false, message: 'Passwords do not match' };
     }
-
-    // 2. Strict Invite Code Requirement:
-    // Without a referral code, registration is NOT permitted!
-    const cleanInvite = inviteCode.trim().toUpperCase();
-    if (!cleanInvite) {
+    if (!inviteCode.trim()) {
       return {
         success: false,
         message: 'Referral/Invite Code is strictly required! Registration without invite code is not allowed.',
       };
     }
 
-    // Verify invite code exists in registered users or system invite codes
-    const isValidUserCode = users.some((u) => u.inviteCode.toUpperCase() === cleanInvite);
-    const isValidSystemCode = (systemConfig.systemInviteCodes || []).map((c) => c.toUpperCase()).includes(cleanInvite);
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        message: string;
+        user?: User;
+        state?: BackendState;
+      }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          mobile: mobile.trim(),
+          password,
+          confirmPassword,
+          inviteCode: inviteCode.trim().toUpperCase(),
+        }),
+      });
 
-    if (!isValidUserCode && !isValidSystemCode) {
-      return {
-        success: false,
-        message: `Invalid Invite Code "${cleanInvite}". You can only register with a valid referral code.`,
-      };
+      if (!data.success || !data.user) {
+        return { success: false, message: data.message || 'Registration failed' };
+      }
+
+      if (data.state) {
+        applyServerState(data.state);
+      } else {
+        setUsers((prev) => [data.user!, ...prev]);
+      }
+      setCurrentUserId(data.user.id);
+      showNotification('Account created successfully! Welcome to Club Elite 21.');
+      return { success: true, message: 'Registered successfully!' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Registration error' };
     }
-
-    // 3. Mobile already registered check
-    if (users.some((u) => u.mobile === mobile.trim())) {
-      return { success: false, message: 'This mobile number is already registered' };
-    }
-
-    // 4. Generate random user invite code
-    const generatedInviteCode = `E${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const newUser: User = {
-      id: `u-${Date.now()}`,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      username: `${firstName.trim()} ${lastName.trim()}`,
-      mobile: mobile.trim(),
-      password: password,
-      avatar: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`,
-      balance: 0.66,
-      frozenBalance: 0.0,
-      vipLevel: 1,
-      inviteCode: generatedInviteCode,
-      invitedBy: cleanInvite,
-      creditScore: systemConfig.defaultCreditScore || 100,
-      todayEarnings: 0,
-      totalEarnings: 0,
-      todayCompletedOrders: 0,
-      status: 'active',
-      createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16),
-      walletAddress: '',
-      fundPassword: '666',
-    };
-
-    setUsers((prev) => [newUser, ...prev]);
-    setCurrentUserId(newUser.id);
-    showNotification(`Account created successfully! Welcome to Club Elite 21.`);
-    return { success: true, message: 'Registered successfully!' };
   };
 
   const logout = () => {
@@ -249,160 +340,147 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Grab task
-  const grabNewTask = () => {
+  const grabNewTask = async () => {
     if (!currentUser) return { success: false, message: 'Please login first' };
-    if (currentUser.status === 'frozen') return { success: false, message: 'Account is suspended' };
 
-    const currentVip = vipTiers.find((v) => v.level === currentUser.vipLevel) || vipTiers[0];
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        task?: TaskOrder;
+        message?: string;
+        state?: BackendState;
+      }>('/api/tasks/grab', {
+        method: 'POST',
+        body: JSON.stringify({ userId: currentUser.id }),
+      });
 
-    if (currentUser.todayCompletedOrders >= currentVip.dailyOrders) {
-      return {
-        success: false,
-        message: `Daily order quota reached (${currentVip.dailyOrders}/${currentVip.dailyOrders}).`,
-      };
+      if (data.state) applyServerState(data.state);
+      if (!data.success || !data.task) {
+        return { success: false, message: data.message || 'Unable to match task' };
+      }
+      return { success: true, task: data.task };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to connect to server' };
     }
-
-    const selectedProduct = products[Math.floor(Math.random() * products.length)];
-    const rate = currentVip.commissionRate;
-    const commission = Number((selectedProduct.price * rate).toFixed(2));
-
-    const newOrder: TaskOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber: `LB760${Math.floor(100000000000 + Math.random() * 900000000000)}`,
-      userId: currentUser.id,
-      productId: selectedProduct.id,
-      productTitle: selectedProduct.title,
-      productImage: selectedProduct.image,
-      productPrice: selectedProduct.price,
-      commissionRate: rate,
-      commissionAmount: commission,
-      status: 'pending',
-      createdAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
-    };
-
-    setOrders((prev) => [newOrder, ...prev]);
-    return { success: true, task: newOrder };
   };
 
   // Submit task order
-  const submitTaskOrder = (orderId: string) => {
+  const submitTaskOrder = async (orderId: string) => {
     if (!currentUser) return { success: false, commission: 0, message: 'Not logged in' };
 
-    const order = orders.find((o) => o.id === orderId);
-    if (!order) return { success: false, commission: 0, message: 'Order not found' };
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        commission: number;
+        message: string;
+        state?: BackendState;
+      }>('/api/tasks/submit', {
+        method: 'POST',
+        body: JSON.stringify({ userId: currentUser.id, orderId }),
+      });
 
-    const commission = order.commissionAmount;
-
-    const updatedOrder: TaskOrder = {
-      ...order,
-      status: 'completed',
-      submittedAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
-    };
-
-    setOrders((prev) => [updatedOrder, ...prev.filter((o) => o.id !== orderId)]);
-
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === currentUser.id) {
-          return {
-            ...u,
-            balance: Number((u.balance + commission).toFixed(2)),
-            todayEarnings: Number((u.todayEarnings + commission).toFixed(2)),
-            totalEarnings: Number((u.totalEarnings + commission).toFixed(2)),
-            todayCompletedOrders: u.todayCompletedOrders + 1,
-          };
-        }
-        return u;
-      })
-    );
-
-    showNotification(`Task completed! Earned +$${commission.toFixed(2)} commission.`);
-    return { success: true, commission, message: 'Order submitted!' };
+      if (data.state) applyServerState(data.state);
+      if (!data.success) {
+        return { success: false, commission: 0, message: data.message || 'Submission failed' };
+      }
+      showNotification(`Task completed! Earned +$${Number(data.commission || 0).toFixed(2)} commission.`);
+      return { success: true, commission: Number(data.commission || 0), message: data.message || 'Order submitted!' };
+    } catch (err: any) {
+      return { success: false, commission: 0, message: err?.message || 'Unable to submit order' };
+    }
   };
 
   // Deposit
-  const createDeposit = (amount: number, channel: any, txHash: string, screenshotUrl?: string) => {
+  const createDeposit = async (amount: number, channel: any, txHash: string, screenshotUrl?: string) => {
     if (!currentUser) return { success: false, message: 'Not logged in' };
 
-    const newDep: DepositRequest = {
-      id: `dep-${Date.now()}`,
-      userId: currentUser.id,
-      userName: currentUser.username || currentUser.mobile,
-      userMobile: currentUser.mobile,
-      amount,
-      channel,
-      txHash: txHash.trim(),
-      screenshotUrl,
-      status: 'pending',
-      createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16),
-    };
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        message: string;
+        state?: BackendState;
+      }>('/api/deposits', {
+        method: 'POST',
+        body: JSON.stringify({ userId: currentUser.id, amount, channel, txHash, screenshotUrl }),
+      });
 
-    setDeposits((prev) => [newDep, ...prev]);
-    showNotification('Deposit order submitted for settlement verification');
-    return { success: true, message: 'Deposit submitted' };
+      if (data.state) applyServerState(data.state);
+      if (!data.success) return { success: false, message: data.message || 'Deposit failed' };
+      showNotification('Deposit order submitted for settlement verification');
+      return { success: true, message: 'Deposit submitted' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to submit deposit' };
+    }
   };
 
   // Withdraw
-  const createWithdrawal = (amount: number, channel: any, accountDetails: string, fundPassword?: string) => {
+  const createWithdrawal = async (
+    amount: number,
+    channel: any,
+    accountDetails: string,
+    fundPassword?: string
+  ) => {
     if (!currentUser) return { success: false, message: 'Not logged in' };
-    if (amount < systemConfig.minWithdrawal) {
-      return { success: false, message: `Minimum withdrawal is $${systemConfig.minWithdrawal}` };
+
+    try {
+      const data = await apiJson<{
+        success: boolean;
+        message: string;
+        state?: BackendState;
+      }>('/api/withdrawals', {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: currentUser.id,
+          amount,
+          channel,
+          accountDetails,
+          fundPassword,
+        }),
+      });
+
+      if (data.state) applyServerState(data.state);
+      if (!data.success) {
+        showNotification(data.message || 'Withdrawal failed');
+        return { success: false, message: data.message || 'Withdrawal failed' };
+      }
+      showNotification('Withdrawal requested! Payout processing initiated.');
+      return { success: true, message: 'Withdrawal submitted' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to submit withdrawal' };
     }
-    if (amount > currentUser.balance) {
-      return { success: false, message: 'Insufficient balance' };
-    }
-
-    const fee = Number(((amount * systemConfig.withdrawalFeePercent) / 100).toFixed(2));
-    const netAmount = Number((amount - fee).toFixed(2));
-
-    const newWd: WithdrawalRequest = {
-      id: `wd-${Date.now()}`,
-      userId: currentUser.id,
-      userName: currentUser.username || currentUser.mobile,
-      userMobile: currentUser.mobile,
-      amount,
-      channel,
-      accountDetails,
-      fee,
-      netAmount,
-      status: 'pending',
-      createdAt: new Date().toISOString().replace('T', ' ').substring(0, 16),
-    };
-
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === currentUser.id) {
-          return {
-            ...u,
-            balance: Number((u.balance - amount).toFixed(2)),
-            frozenBalance: Number((u.frozenBalance + amount).toFixed(2)),
-          };
-        }
-        return u;
-      })
-    );
-
-    setWithdrawals((prev) => [newWd, ...prev]);
-    showNotification('Withdrawal requested! Payout processing initiated.');
-    return { success: true, message: 'Withdrawal submitted' };
   };
 
-  const upgradeVIP = (targetLevel: number) => {
+  const upgradeVIP = async (targetLevel: number) => {
     if (!currentUser) return { success: false, message: 'Not logged in' };
     const tier = vipTiers.find((v) => v.level === targetLevel);
     if (!tier) return { success: false, message: 'Invalid tier' };
 
-    setUsers((prev) =>
-      prev.map((u) => (u.id === currentUser.id ? { ...u, vipLevel: targetLevel } : u))
-    );
-    showNotification(`Upgraded to ${tier.name}`);
-    return { success: true, message: 'Success' };
+    try {
+      const data = await apiJson<{ success: boolean; message: string; state?: BackendState }>('/api/vip/upgrade', {
+        method: 'POST',
+        body: JSON.stringify({ userId: currentUser.id, targetLevel }),
+      });
+      if (data.state) applyServerState(data.state);
+      if (!data.success) return { success: false, message: data.message || 'VIP upgrade failed' };
+      showNotification(`Upgraded to ${tier.name}`);
+      return { success: true, message: 'Success' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'VIP upgrade failed' };
+    }
   };
 
-  const updateProfile = (data: Partial<User>) => {
+  const updateProfile = async (data: Partial<User>) => {
     if (!currentUser) return;
-    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, ...data } : u)));
-    showNotification('Profile updated');
+    try {
+      const res = await apiJson<{ success: boolean; state?: BackendState }>(`/api/users/${currentUser.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      });
+      if (res.state) applyServerState(res.state);
+      showNotification('Profile updated');
+    } catch {
+      showNotification('Unable to update profile right now');
+    }
   };
 
   const getUserTeam = (userId: string): TeamMember[] => {
@@ -449,164 +527,216 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ];
   };
 
-  // FULL ADMIN CONTROLS (Everything is editable by admin!)
-  const adminApproveDeposit = (depositId: string) => {
-    const dep = deposits.find((d) => d.id === depositId);
-    if (!dep || dep.status !== 'pending') return;
-
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === dep.userId) {
-          return { ...u, balance: Number((u.balance + dep.amount).toFixed(2)) };
+  // ================= LIVE ADMIN-HANDLED CUSTOMER SUPPORT =================
+  const sendSupportMessage = async (params: SendSupportParams) => {
+    try {
+      const data = await apiJson<{ success: boolean; message?: string; state?: BackendState }>(
+        '/api/support/message',
+        {
+          method: 'POST',
+          body: JSON.stringify(params),
         }
-        return u;
-      })
-    );
-
-    setDeposits((prev) =>
-      prev.map((d) => (d.id === depositId ? { ...d, status: 'approved', processedAt: new Date().toISOString() } : d))
-    );
-    showNotification(`Deposit of $${dep.amount} approved!`);
+      );
+      if (data.state) applyServerState(data.state);
+      return { success: Boolean(data.success), message: data.message };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Unable to send message' };
+    }
   };
 
-  const adminRejectDeposit = (depositId: string, reason = 'Unverified transaction') => {
-    setDeposits((prev) =>
-      prev.map((d) => (d.id === depositId ? { ...d, status: 'rejected', rejectionReason: reason } : d))
+  const adminReplySupport = async (threadId: string, text: string, imageUrl?: string) => {
+    try {
+      const data = await apiJson<{ success: boolean; message?: string; state?: BackendState }>(
+        '/api/support/reply',
+        {
+          method: 'POST',
+          body: JSON.stringify({ threadId, text, imageUrl }),
+        }
+      );
+      if (data.state) applyServerState(data.state);
+      if (data.success) showNotification('Support reply sent to user');
+      return { success: Boolean(data.success), message: data.message };
+    } catch (err: any) {
+      showNotification('Failed to send reply');
+      return { success: false, message: err?.message || 'Failed to send reply' };
+    }
+  };
+
+  const markSupportRead = useCallback(
+    async (threadId: string, role: 'admin' | 'user') => {
+      try {
+        const data = await apiJson<{ success: boolean; state?: BackendState }>(
+          `/api/support/threads/${encodeURIComponent(threadId)}/read`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ role }),
+          }
+        );
+        if (data.state) applyServerState(data.state);
+      } catch {
+        // Ignore silent read-receipt errors
+      }
+    },
+    [applyServerState]
+  );
+
+  const adminUpdateSupportStatus = async (threadId: string, status: 'open' | 'resolved') => {
+    try {
+      const data = await apiJson<{ success: boolean; state?: BackendState }>(
+        `/api/support/threads/${encodeURIComponent(threadId)}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        }
+      );
+      if (data.state) applyServerState(data.state);
+      showNotification(status === 'resolved' ? 'Ticket marked as resolved' : 'Ticket reopened');
+    } catch {
+      showNotification('Unable to update ticket status');
+    }
+  };
+
+  const adminDeleteSupportThread = async (threadId: string) => {
+    try {
+      const data = await apiJson<{ success: boolean; state?: BackendState }>(
+        `/api/support/threads/${encodeURIComponent(threadId)}`,
+        { method: 'DELETE' }
+      );
+      if (data.state) applyServerState(data.state);
+      showNotification('Support thread deleted');
+    } catch {
+      showNotification('Unable to delete support thread');
+    }
+  };
+
+  // ================= FULL ADMIN CONTROLS =================
+  const adminApproveDeposit = async (depositId: string) => {
+    const dep = deposits.find((d) => d.id === depositId);
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/deposits/${encodeURIComponent(depositId)}/approve`,
+      { method: 'POST' }
     );
+    if (data.state) applyServerState(data.state);
+    showNotification(`Deposit${dep ? ` of $${dep.amount}` : ''} approved!`);
+  };
+
+  const adminRejectDeposit = async (depositId: string, reason = 'Unverified transaction') => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/deposits/${encodeURIComponent(depositId)}/reject`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+    if (data.state) applyServerState(data.state);
     showNotification('Deposit rejected');
   };
 
-  const adminApproveWithdrawal = (withdrawalId: string) => {
+  const adminApproveWithdrawal = async (withdrawalId: string) => {
     const wd = withdrawals.find((w) => w.id === withdrawalId);
-    if (!wd || wd.status !== 'pending') return;
-
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === wd.userId) {
-          return { ...u, frozenBalance: Math.max(0, Number((u.frozenBalance - wd.amount).toFixed(2))) };
-        }
-        return u;
-      })
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/withdrawals/${encodeURIComponent(withdrawalId)}/approve`,
+      { method: 'POST' }
     );
-
-    setWithdrawals((prev) =>
-      prev.map((w) => (w.id === withdrawalId ? { ...w, status: 'approved', processedAt: new Date().toISOString() } : w))
-    );
-    showNotification(`Withdrawal of $${wd.amount} approved & sent!`);
+    if (data.state) applyServerState(data.state);
+    showNotification(`Withdrawal${wd ? ` of $${wd.amount}` : ''} approved & sent!`);
   };
 
-  const adminRejectWithdrawal = (withdrawalId: string, reason = 'Account details error') => {
+  const adminRejectWithdrawal = async (withdrawalId: string, reason = 'Account verification failed') => {
     const wd = withdrawals.find((w) => w.id === withdrawalId);
-    if (!wd || wd.status !== 'pending') return;
-
-    // Refund frozen funds back to user balance
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === wd.userId) {
-          return {
-            ...u,
-            balance: Number((u.balance + wd.amount).toFixed(2)),
-            frozenBalance: Math.max(0, Number((u.frozenBalance - wd.amount).toFixed(2))),
-          };
-        }
-        return u;
-      })
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/withdrawals/${encodeURIComponent(withdrawalId)}/reject`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
     );
-
-    setWithdrawals((prev) =>
-      prev.map((w) => (w.id === withdrawalId ? { ...w, status: 'rejected', rejectionReason: reason } : w))
-    );
-    showNotification(`Withdrawal rejected. $${wd.amount} refunded to user.`);
+    if (data.state) applyServerState(data.state);
+    showNotification(`Withdrawal rejected.${wd ? ` $${wd.amount} refunded to user.` : ''}`);
   };
 
-  const adminAdjustBalance = (userId: string, amount: number, isAddition: boolean) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          const newBal = isAddition ? u.balance + amount : Math.max(0, u.balance - amount);
-          return { ...u, balance: Number(newBal.toFixed(2)) };
-        }
-        return u;
-      })
+  const adminAdjustBalance = async (userId: string, amount: number, isAddition: boolean) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/adjust-balance`,
+      { method: 'POST', body: JSON.stringify({ amount, isAddition }) }
     );
+    if (data.state) applyServerState(data.state);
     showNotification(`User balance adjusted by ${isAddition ? '+' : '-'}$${amount}`);
   };
 
-  const adminChangeUserVIP = (userId: string, level: number) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, vipLevel: level } : u)));
+  const adminChangeUserVIP = async (userId: string, level: number) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/vip`,
+      { method: 'POST', body: JSON.stringify({ level }) }
+    );
+    if (data.state) applyServerState(data.state);
     showNotification(`VIP tier updated to VIP ${level}`);
   };
 
-  const adminToggleUserStatus = (userId: string) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          return { ...u, status: u.status === 'active' ? 'frozen' : 'active' };
-        }
-        return u;
-      })
+  const adminToggleUserStatus = async (userId: string) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/toggle-status`,
+      { method: 'POST' }
     );
+    if (data.state) applyServerState(data.state);
     showNotification('User status updated');
   };
 
-  // Master Edit User (Edit everything: name, mobile, password, balance, frozen, credit score, invite code)
-  const adminUpdateUserFull = (userId: string, updatedData: Partial<User>) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          const combined = { ...u, ...updatedData };
-          if (updatedData.firstName || updatedData.lastName) {
-            combined.username = `${combined.firstName} ${combined.lastName}`.trim();
-          }
-          return combined;
-        }
-        return u;
-      })
+  const adminUpdateUserFull = async (userId: string, updatedData: Partial<User>) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'PATCH', body: JSON.stringify(updatedData) }
     );
+    if (data.state) applyServerState(data.state);
     showNotification('User profile and credentials updated in full!');
   };
 
-  const adminDeleteUser = (userId: string) => {
-    setUsers((prev) => prev.filter((u) => u.id !== userId));
+  const adminDeleteUser = async (userId: string) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
+    if (data.state) applyServerState(data.state);
     showNotification('User account deleted');
   };
 
-  const adminAddProduct = (product: Omit<Product, 'id'>) => {
-    const newProd: Product = { ...product, id: `p-${Date.now()}` };
-    setProducts((prev) => [newProd, ...prev]);
+  const adminAddProduct = async (product: Omit<Product, 'id'>) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>('/api/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(product),
+    });
+    if (data.state) applyServerState(data.state);
     showNotification('Product added to task pool');
   };
 
-  const adminUpdateProduct = (product: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+  const adminUpdateProduct = async (product: Product) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/products/${encodeURIComponent(product.id)}`,
+      { method: 'PATCH', body: JSON.stringify(product) }
+    );
+    if (data.state) applyServerState(data.state);
     showNotification('Product updated');
   };
 
-  const adminDeleteProduct = (productId: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
+  const adminDeleteProduct = async (productId: string) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>(
+      `/api/admin/products/${encodeURIComponent(productId)}`,
+      { method: 'DELETE' }
+    );
+    if (data.state) applyServerState(data.state);
     showNotification('Product removed');
   };
 
-  const adminUpdateConfig = (newConfig: Partial<SystemConfig>) => {
-    setSystemConfig((prev) => ({ ...prev, ...newConfig }));
+  const adminUpdateConfig = async (newConfig: Partial<SystemConfig>) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>('/api/admin/config', {
+      method: 'PUT',
+      body: JSON.stringify(newConfig),
+    });
+    if (data.state) applyServerState(data.state);
     showNotification('System parameters saved!');
   };
 
-  const adminUpdateTickerList = (newList: TickerItem[]) => {
-    setSystemConfig((prev) => ({ ...prev, withdrawalTickerList: newList }));
+  const adminUpdateTickerList = async (newList: TickerItem[]) => {
+    const data = await apiJson<{ success: boolean; state?: BackendState }>('/api/admin/ticker', {
+      method: 'PUT',
+      body: JSON.stringify({ withdrawalTickerList: newList }),
+    });
+    if (data.state) applyServerState(data.state);
     showNotification('Home withdrawal ticker updated!');
-  };
-
-  const resetAllData = () => {
-    localStorage.clear();
-    setUsers(INITIAL_USERS);
-    setCurrentUserId('u1');
-    setProducts(INITIAL_PRODUCTS);
-    setSystemConfig(INITIAL_SYSTEM_CONFIG);
-    setDeposits(INITIAL_DEPOSITS);
-    setWithdrawals(INITIAL_WITHDRAWALS);
-    setOrders(INITIAL_ORDERS);
-    showNotification('All platform data reset to initial defaults');
   };
 
   return (
@@ -620,6 +750,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         orders,
         deposits,
         withdrawals,
+        supportThreads,
+        unreadSupportCount,
         activeTab,
         isAdminMode,
         language,
@@ -630,6 +762,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLanguage,
         setViewingAsMobile,
         showNotification,
+        refreshState,
         login,
         register,
         logout,
@@ -640,6 +773,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         upgradeVIP,
         updateProfile,
         getUserTeam,
+        sendSupportMessage,
+        adminReplySupport,
+        markSupportRead,
+        adminUpdateSupportStatus,
+        adminDeleteSupportThread,
         adminApproveDeposit,
         adminRejectDeposit,
         adminApproveWithdrawal,
@@ -654,7 +792,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminDeleteProduct,
         adminUpdateConfig,
         adminUpdateTickerList,
-        resetAllData,
       }}
     >
       {children}

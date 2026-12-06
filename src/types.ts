@@ -120,8 +120,6 @@ export interface SystemConfig {
   bankName: string;
   bankAccount: string;
   bankTitle: string;
-  telegramSupport: string;
-  whatsappSupport: string;
   minWithdrawal: number;
   minRecharge: number;
   withdrawalFeePercent: number;
@@ -133,3 +131,25 @@ export interface SystemConfig {
   systemInviteCodes: string[];
   withdrawalTickerList: TickerItem[];
 }
+
+export interface SupportMessage {
+  id: string;
+  sender: 'user' | 'admin';
+  text: string;
+  imageUrl?: string;
+  time: string;
+}
+
+export interface SupportThread {
+  id: string;
+  userId: string | null;
+  userName: string;
+  userMobile: string;
+  topic: 'deposit' | 'withdraw' | 'general';
+  status: 'open' | 'resolved';
+  unreadByAdmin: boolean;
+  unreadByUser: boolean;
+  updatedAt: string;
+  messages: SupportMessage[];
+}
+

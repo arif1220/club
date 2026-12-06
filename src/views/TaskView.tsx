@@ -7,11 +7,10 @@ export const TaskView: React.FC = () => {
   const { currentUser, orders } = useApp();
   const [isGrabModalOpen, setIsGrabModalOpen] = useState(false);
 
-  // Default values matching Screenshot 3 if empty
-  const balance = currentUser ? currentUser.balance.toFixed(2) : '0.66';
-  const todayCommission = currentUser ? currentUser.todayEarnings.toFixed(2) : '530.66';
-  const totalCommission = currentUser ? currentUser.totalEarnings.toFixed(2) : '530.66';
-  const completedCount = currentUser ? currentUser.todayCompletedOrders : 11;
+  const balance = currentUser ? currentUser.balance.toFixed(2) : '0.00';
+  const todayCommission = currentUser ? currentUser.todayEarnings.toFixed(2) : '0.00';
+  const totalCommission = currentUser ? currentUser.totalEarnings.toFixed(2) : '0.00';
+  const completedCount = currentUser ? currentUser.todayCompletedOrders : 0;
   const pendingCount = currentUser
     ? orders.filter((o) => o.userId === currentUser.id && o.status === 'pending').length
     : 0;

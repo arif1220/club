@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
-import { ArrowLeft, Lock, Phone, User, KeyRound, Sparkles, AlertCircle, ShieldAlert } from 'lucide-react';
+import { useApp, isPakistaniPhoneNumber } from '../context/AppContext';
+import { ArrowLeft, Lock, Phone, KeyRound, Sparkles, ShieldAlert } from 'lucide-react';
 
 interface AuthViewProps {
   onBack: () => void;
@@ -12,8 +12,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
   const [tab, setTab] = useState<'login' | 'register'>(initialTab);
 
   // Sign In / Login Form
-  const [loginNumber, setLoginNumber] = useState('1911170575');
-  const [loginPassword, setLoginPassword] = useState('password123');
+  const [loginNumber, setLoginNumber] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
   // Sign Up Form (Strictly with Invite Code, No Gmail!)
   const [firstName, setFirstName] = useState('');
@@ -25,10 +25,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
 
   const [loading, setLoading] = useState(false);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginNumber.trim()) {
       showNotification('Please enter your Number');
+      return;
+    }
+    if (isPakistaniPhoneNumber(loginNumber.trim())) {
+      showNotification('Pakistani numbers (+92 / 03xx) are not allowed. Please enter an international number.');
       return;
     }
     if (!loginPassword) {
@@ -37,18 +41,16 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const res = login(loginNumber, loginPassword);
-      setLoading(false);
-      if (res.success) {
-        onBack();
-      } else {
-        showNotification(res.message);
-      }
-    }, 500);
+    const res = await login(loginNumber, loginPassword);
+    setLoading(false);
+    if (res.success) {
+      onBack();
+    } else {
+      showNotification(res.message);
+    }
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Strict validation: Invite code cannot be empty!
@@ -71,6 +73,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
       showNotification('Please enter your Mobile Number');
       return;
     }
+    if (isPakistaniPhoneNumber(number.trim())) {
+      showNotification('Pakistani numbers (+92 / 03xx) are not allowed for Sign Up. Please enter an international number.');
+      return;
+    }
 
     if (!password || password.length < 6) {
       showNotification('Password must be at least 6 characters');
@@ -83,22 +89,20 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const res = register({
-        firstName,
-        lastName,
-        mobile: number,
-        password,
-        confirmPassword,
-        inviteCode: inviteCode.trim(),
-      });
-      setLoading(false);
-      if (res.success) {
-        onBack();
-      } else {
-        showNotification(res.message);
-      }
-    }, 600);
+    const res = await register({
+      firstName,
+      lastName,
+      mobile: number,
+      password,
+      confirmPassword,
+      inviteCode: inviteCode.trim(),
+    });
+    setLoading(false);
+    if (res.success) {
+      onBack();
+    } else {
+      showNotification(res.message);
+    }
   };
 
   const fillValidCode = () => {
@@ -207,33 +211,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
-
-              {/* Quick Fill Credentials */}
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Quick Fill:</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginNumber('1911170575');
-                      setLoginPassword('password123');
-                    }}
-                    className="px-2 py-0.5 rounded bg-teal-50 text-[#0bb1b3] font-bold"
-                  >
-                    User
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginNumber('admin');
-                      setLoginPassword('admin123');
-                    }}
-                    className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-bold"
-                  >
-                    Admin
-                  </button>
-                </div>
-              </div>
             </form>
           )}
 
@@ -294,7 +271,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onBack, initialTab = 'login'
                     type="text"
                     value={number}
                     onChange={(e) => setNumber(e.target.value)}
-                    placeholder="e.g. 03001234567 or 1911170575"
+                    placeholder="e.g. +14155550199"
                     className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#0bb1b3] focus:bg-white"
                     required
                   />

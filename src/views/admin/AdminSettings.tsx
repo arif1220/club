@@ -14,8 +14,6 @@ export const AdminSettings: React.FC = () => {
     bankName: systemConfig.bankName,
     bankAccount: systemConfig.bankAccount,
     bankTitle: systemConfig.bankTitle,
-    telegramSupport: systemConfig.telegramSupport,
-    whatsappSupport: systemConfig.whatsappSupport,
     minWithdrawal: systemConfig.minWithdrawal,
     minRecharge: systemConfig.minRecharge || 50,
     withdrawalFeePercent: systemConfig.withdrawalFeePercent,
@@ -269,30 +267,6 @@ export const AdminSettings: React.FC = () => {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          <div>
-            <label className="text-slate-300 font-semibold block mb-1">
-              Telegram Official Support Handle
-            </label>
-            <input
-              type="text"
-              value={formData.telegramSupport}
-              onChange={(e) => handleChange('telegramSupport', e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-teal-500"
-            />
-          </div>
-          <div>
-            <label className="text-slate-300 font-semibold block mb-1">
-              WhatsApp Official Support Number
-            </label>
-            <input
-              type="text"
-              value={formData.whatsappSupport}
-              onChange={(e) => handleChange('whatsappSupport', e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-teal-500"
-            />
-          </div>
-        </div>
       </div>
 
       {/* 5. Financial Settlement & Limits */}
@@ -331,11 +305,11 @@ export const AdminSettings: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-slate-400 block mb-1">USD/PKR Rate</label>
+            <label className="text-slate-400 block mb-1">Default Credit Score</label>
             <input
               type="number"
-              value={formData.usdtRatePkr}
-              onChange={(e) => handleChange('usdtRatePkr', parseFloat(e.target.value) || 280)}
+              value={formData.defaultCreditScore}
+              onChange={(e) => handleChange('defaultCreditScore', parseInt(e.target.value, 10) || 100)}
               className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-white font-mono"
             />
           </div>

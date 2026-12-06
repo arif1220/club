@@ -30,12 +30,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showSupport, setShowSupport] = useState(false);
   const [supportTopic, setSupportTopic] = useState<'deposit' | 'withdraw' | 'general'>('general');
   const [newPassword, setNewPassword] = useState('');
-  const [walletAddr, setWalletAddr] = useState(
-    currentUser?.walletAddress || 'TY18xP76KqW99eZ1mO8pLsR54c'
-  );
+  const [walletAddr, setWalletAddr] = useState(currentUser?.walletAddress || '');
 
   const phone = currentUser ? currentUser.mobile : 'Guest Member';
-  const inviteCode = currentUser ? currentUser.inviteCode : 'EHNMKF';
+  const inviteCode = currentUser ? currentUser.inviteCode : '-';
   const balance = currentUser ? currentUser.balance.toFixed(2) : '0.00';
   const frozen = currentUser ? currentUser.frozenBalance.toFixed(2) : '0.00';
 
@@ -309,7 +307,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="flex justify-between">
                 <span>Registration Date:</span>
-                <span className="font-mono">{currentUser?.createdAt || '2026-05-18 10:24'}</span>
+                <span className="font-mono">{currentUser?.createdAt || '-'}</span>
               </div>
               <div className="flex justify-between">
                 <span>Security Rating:</span>

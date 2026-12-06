@@ -17,50 +17,52 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
   const [earnedCommission, setEarnedCommission] = useState<number>(0);
 
   useEffect(() => {
-    if (isOpen) {
-      setStep('scanning');
-      setMatchedOrder(null);
-      setErrorMessage('');
+    if (!isOpen) return;
+    let cancelled = false;
+    setStep('scanning');
+    setMatchedOrder(null);
+    setErrorMessage('');
 
-      const scanTimer = setTimeout(() => {
-        const result = grabNewTask();
-        if (result.success && result.task) {
-          setMatchedOrder(result.task);
-          setStep('matched');
-        } else {
-          setErrorMessage(result.message || 'Unable to match order at this moment');
-          setStep('error');
-        }
-      }, 2200);
+    const scanTimer = setTimeout(async () => {
+      const result = await grabNewTask();
+      if (cancelled) return;
+      if (result.success && result.task) {
+        setMatchedOrder(result.task);
+        setStep('matched');
+      } else {
+        setErrorMessage(result.message || 'Unable to match order at this moment');
+        setStep('error');
+      }
+    }, 1800);
 
-      return () => clearTimeout(scanTimer);
-    }
+    return () => {
+      cancelled = true;
+      clearTimeout(scanTimer);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!matchedOrder) return;
     setStep('submitting');
 
-    setTimeout(() => {
-      const res = submitTaskOrder(matchedOrder.id);
-      if (res.success) {
-        setEarnedCommission(res.commission);
-        setStep('success');
-        if (onSuccessOrder) onSuccessOrder();
-      } else {
-        setErrorMessage(res.message);
-        setStep('error');
-      }
-    }, 1200);
+    const res = await submitTaskOrder(matchedOrder.id);
+    if (res.success) {
+      setEarnedCommission(res.commission);
+      setStep('success');
+      if (onSuccessOrder) onSuccessOrder();
+    } else {
+      setErrorMessage(res.message);
+      setStep('error');
+    }
   };
 
   const handleNext = () => {
     setStep('scanning');
     setMatchedOrder(null);
-    const scanTimer = setTimeout(() => {
-      const result = grabNewTask();
+    setTimeout(async () => {
+      const result = await grabNewTask();
       if (result.success && result.task) {
         setMatchedOrder(result.task);
         setStep('matched');
@@ -68,7 +70,7 @@ export const GrabOrderModal: React.FC<GrabOrderModalProps> = ({ isOpen, onClose,
         setErrorMessage(result.message || 'Order match limit reached');
         setStep('error');
       }
-    }, 1800);
+    }, 1500);
   };
 
   return (

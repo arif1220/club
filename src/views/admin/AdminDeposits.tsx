@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
-  ArrowDownCircle,
   CheckCircle2,
   XCircle,
   Clock,
-  Filter,
-  ExternalLink,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react';
 
 export const AdminDeposits: React.FC = () => {
   const { deposits, adminApproveDeposit, adminRejectDeposit } = useApp();
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const filteredDeposits = deposits.filter((d) => (filter === 'all' ? true : d.status === filter));
 
@@ -21,7 +21,7 @@ export const AdminDeposits: React.FC = () => {
         <div>
           <h2 className="text-lg font-bold text-white">Deposit / Recharge Processing</h2>
           <p className="text-xs text-slate-400">
-            Review and settle multi-network deposits. Approving an order credits user wallet in real time.
+            Review uploaded payment screenshots and multi-network deposits. Approving credits user wallet in real time.
           </p>
         </div>
 
@@ -50,6 +50,7 @@ export const AdminDeposits: React.FC = () => {
                 <th className="p-3">User</th>
                 <th className="p-3">Amount ($)</th>
                 <th className="p-3">Channel</th>
+                <th className="p-3">Proof Image</th>
                 <th className="p-3">Tx Hash / Ref</th>
                 <th className="p-3">Submitted At</th>
                 <th className="p-3">Status</th>
@@ -59,7 +60,7 @@ export const AdminDeposits: React.FC = () => {
             <tbody className="divide-y divide-slate-800/60">
               {filteredDeposits.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500">
+                  <td colSpan={8} className="p-8 text-center text-slate-500">
                     No deposits found under current filter.
                   </td>
                 </tr>
@@ -81,6 +82,29 @@ export const AdminDeposits: React.FC = () => {
                       <span className="font-semibold text-slate-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
                         {d.channel}
                       </span>
+                    </td>
+
+                    <td className="p-3">
+                      {d.screenshotUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImageUrl(d.screenshotUrl || null)}
+                          className="inline-flex items-center gap-1.5 p-1 rounded-lg bg-slate-950 border border-slate-700 hover:border-amber-400 transition-colors"
+                          title="Click to inspect full screenshot"
+                        >
+                          <img
+                            src={d.screenshotUrl}
+                            alt="Deposit receipt"
+                            className="w-8 h-8 rounded object-cover"
+                          />
+                          <span className="text-[10px] text-amber-300 font-bold pr-1">View</span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                          <ImageIcon className="w-3 h-3" />
+                          <span>None</span>
+                        </span>
+                      )}
                     </td>
 
                     <td className="p-3 font-mono text-[11px] text-slate-400">
@@ -137,6 +161,27 @@ export const AdminDeposits: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Screenshot Full-Size Lightbox */}
+      {previewImageUrl && (
+        <div
+          onClick={() => setPreviewImageUrl(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewImageUrl(null)}
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewImageUrl}
+            alt="Deposit proof full view"
+            className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 };

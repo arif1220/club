@@ -8,13 +8,12 @@ import {
   Layers,
   Settings,
   Store,
-  RefreshCw,
   Bell,
   ShieldCheck,
   Lock,
   ArrowLeft,
   KeyRound,
-  ShieldAlert,
+  Headphones,
 } from 'lucide-react';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminUsers } from './AdminUsers';
@@ -22,13 +21,14 @@ import { AdminDeposits } from './AdminDeposits';
 import { AdminWithdrawals } from './AdminWithdrawals';
 import { AdminTasks } from './AdminTasks';
 import { AdminSettings } from './AdminSettings';
+import { AdminSupport } from './AdminSupport';
 
 export const AdminLayout: React.FC = () => {
   const {
     setIsAdminMode,
     deposits,
     withdrawals,
-    resetAllData,
+    unreadSupportCount,
     showNotification,
   } = useApp();
 
@@ -41,13 +41,13 @@ export const AdminLayout: React.FC = () => {
   const [adminPassword, setAdminPassword] = useState('admin123');
 
   const [currentAdminTab, setCurrentAdminTab] = useState<
-    'dashboard' | 'users' | 'deposits' | 'withdrawals' | 'tasks' | 'settings'
+    'dashboard' | 'users' | 'deposits' | 'withdrawals' | 'tasks' | 'support' | 'settings'
   >('dashboard');
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (
-      (adminUsername.trim() === 'admin' || adminUsername.trim() === '03000000000') &&
+      adminUsername.trim().toLowerCase() === 'admin' &&
       (adminPassword === 'admin123' || adminPassword === '123456' || adminPassword === 'admin')
     ) {
       setIsAdminAuthenticated(true);
@@ -157,7 +157,7 @@ export const AdminLayout: React.FC = () => {
 
   const pendingDepositsCount = deposits.filter((d) => d.status === 'pending').length;
   const pendingWithdrawalsCount = withdrawals.filter((w) => w.status === 'pending').length;
-  const totalPending = pendingDepositsCount + pendingWithdrawalsCount;
+  const totalPending = pendingDepositsCount + pendingWithdrawalsCount + unreadSupportCount;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
@@ -184,18 +184,9 @@ export const AdminLayout: React.FC = () => {
             {totalPending > 0 && (
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold animate-pulse">
                 <Bell className="w-3.5 h-3.5" />
-                <span>{totalPending} Pending Requests</span>
+                <span>{totalPending} Active Alerts</span>
               </div>
             )}
-
-            <button
-              onClick={resetAllData}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1"
-              title="Reset sample data"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Reset Demo</span>
-            </button>
 
             <button
               onClick={handleAdminLogout}
@@ -302,6 +293,29 @@ export const AdminLayout: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setCurrentAdminTab('support')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              currentAdminTab === 'support'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Headphones className="w-4 h-4" />
+              <span>Customer Support Chat</span>
+            </div>
+            {unreadSupportCount > 0 && (
+              <span
+                className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                  currentAdminTab === 'support' ? 'bg-slate-900 text-amber-300' : 'bg-amber-500 text-slate-950'
+                }`}
+              >
+                {unreadSupportCount}
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={() => setCurrentAdminTab('settings')}
             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
               currentAdminTab === 'settings'
@@ -323,6 +337,7 @@ export const AdminLayout: React.FC = () => {
           {currentAdminTab === 'deposits' && <AdminDeposits />}
           {currentAdminTab === 'withdrawals' && <AdminWithdrawals />}
           {currentAdminTab === 'tasks' && <AdminTasks />}
+          {currentAdminTab === 'support' && <AdminSupport />}
           {currentAdminTab === 'settings' && <AdminSettings />}
         </main>
       </div>
